@@ -53,8 +53,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        $hasIndex = collect(Schema::getIndexes('mes_equipments'))
-            ->contains(fn (array $index): bool => ($index['name'] ?? null) === 'mes_equipments_connection_enabled_index');
+        $hasIndex = Schema::hasIndex('mes_equipments', 'mes_equipments_connection_enabled_index');
 
         Schema::table('mes_equipments', function (Blueprint $table) use ($hasIndex): void {
             if ($hasIndex) {
