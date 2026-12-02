@@ -109,6 +109,10 @@ class EquipmentService
             $this->dataScope->ensureLine($lineId);
         }
 
+        if (array_key_exists('run_value_map', $data) && ($data['run_value_map'] === null || $data['run_value_map'] === [])) {
+            $data['run_value_map'] = null;
+        }
+
         return DB::transaction(function () use ($equipment, $data): Equipment {
             $before = ['产线' => $equipment->productionLine?->name, '状态' => $equipment->statusLabel()];
             $equipment->update($data);

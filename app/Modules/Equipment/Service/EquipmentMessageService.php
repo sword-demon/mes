@@ -56,7 +56,7 @@ class EquipmentMessageService
             'device_code' => ['required', 'string', 'max:64', Rule::in([$parts[2]])],
             'message_id' => ['sometimes', 'string', 'max:128'],
             'timestamp' => ['required', 'date_format:Y-m-d\TH:i:s.uP,Y-m-d\TH:i:sP,Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s\Z'],
-            'status' => ['required', Rule::in([...Equipment::STATUSES, 'standby', 'maintenance'])],
+            'status' => ['required', 'string', 'max:64'],
             'temperature' => ['required', 'numeric', 'between:-9999999.999,9999999.999'],
             'speed' => ['required', 'integer', 'between:0,4294967295'],
             'pressure' => ['required', 'numeric', 'between:0,9999999.999'],
@@ -68,11 +68,6 @@ class EquipmentMessageService
                 'level' => ['required', Rule::in(['info', 'warning', 'critical'])],
             ] : []),
         ])->validate();
-        $data['status'] = match ($data['status']) {
-            'standby' => Equipment::IDLE,
-            'maintenance' => Equipment::REPAIR,
-            default => $data['status'],
-        };
         try {
             $recordedAt = CarbonImmutable::parse($data['timestamp'])->utc();
         } catch (InvalidFormatException) {
@@ -93,6 +88,14 @@ class EquipmentMessageService
         if ($equipment === null) {
             throw ValidationException::withMessages(['device_code' => '设备不存在']);
         }
+
+        $canonical = RunValueMap::canonicalize($data['status'], $equipment->run_value_map);
+
+        if ($canonical === null) {
+            throw ValidationException::withMessages(['status' => '运行状态不在该设备的运行值映射中']);
+        }
+
+        $data['status'] = $canonical;
 
         return [
             'equipment_id' => $equipment->id,
