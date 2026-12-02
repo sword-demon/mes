@@ -33,6 +33,10 @@ const equipment = {
     model: 'SMT-X200',
     status: 'running',
     status_label: '运行',
+    connection_status: 'online',
+    connection_status_label: '在线',
+    last_seen_at: '2026-11-16T00:00:00Z',
+    heartbeat_timeout_seconds: null,
     enabled: true,
     workshop_id: 1,
     workshop: { id: 1, code: 'WS01', name: '一号车间' },
@@ -91,6 +95,7 @@ it('lists equipment and hides editing without the update permission', async () =
     expect(document.body.textContent).toContain('EQ-SMT-01');
     expect(document.body.textContent).toContain('SMT 贴片机一号');
     expect(document.body.textContent).toContain('运行');
+    expect(document.body.textContent).toContain('在线');
     expect(document.body.textContent).toContain('新增设备');
     expect([...document.querySelectorAll('button')].some((button) => button.textContent?.includes('编辑'))).toBe(false);
     expect([...document.querySelectorAll('button')].some((button) => button.textContent?.includes('停用'))).toBe(false);

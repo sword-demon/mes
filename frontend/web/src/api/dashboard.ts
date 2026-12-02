@@ -14,6 +14,8 @@ export type DashboardToday = {
     qualified_quantity: string;
     defective_quantity: string;
     running_equipment_count: number;
+    collector_online: boolean;
+    silent_equipment_count: number;
 };
 
 export type DashboardTrendItem = {

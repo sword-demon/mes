@@ -5,6 +5,7 @@ import {
     Button,
     Form,
     Input,
+    InputNumber,
     Modal,
     Popconfirm,
     Select,
@@ -17,13 +18,20 @@ import { useState } from 'react';
 import Can from '@/components/can';
 import {
     createEquipment,
+    EQUIPMENT_CONNECTION_STATUSES,
     EQUIPMENT_STATUSES,
     EQUIPMENT_TYPES,
     getEquipmentOptions,
     listEquipments,
     updateEquipment,
 } from '@/api/equipment';
-import type { Equipment, EquipmentPayload, EquipmentStatus, EquipmentType } from '@/api/equipment';
+import type {
+    Equipment,
+    EquipmentConnectionStatus,
+    EquipmentPayload,
+    EquipmentStatus,
+    EquipmentType,
+} from '@/api/equipment';
 import { useAuthStore } from '@/stores/auth';
 import { ApiRequestError } from '@/utils/api-error';
 import { can } from '@/utils/permission';
@@ -118,6 +126,13 @@ function EquipmentModal({
                         }))}
                     />
                 </Form.Item>
+                <Form.Item
+                    name="heartbeat_timeout_seconds"
+                    label="失联判定阈值（秒）"
+                    extra="留空使用系统默认值，当前默认 300 秒"
+                >
+                    <InputNumber min={1} max={86400} className="w-full" placeholder="例如 300" />
+                </Form.Item>
             </Form>
         </Modal>
     );
@@ -133,6 +148,7 @@ export default function EquipmentLedger() {
     const [lineId, setLineId] = useState<number>();
     const [type, setType] = useState<EquipmentType>();
     const [status, setStatus] = useState<EquipmentStatus>();
+    const [connectionStatus, setConnectionStatus] = useState<EquipmentConnectionStatus>();
     const [editing, setEditing] = useState<Equipment | 'create'>();
     const canRead = can(user, 'equipment.ledger.index');
     const options = useQuery({
@@ -141,7 +157,7 @@ export default function EquipmentLedger() {
         enabled: canRead,
     });
     const equipments = useQuery({
-        queryKey: ['equipment', page, keyword, workshopId, lineId, type, status],
+        queryKey: ['equipment', page, keyword, workshopId, lineId, type, status, connectionStatus],
         queryFn: () => listEquipments({
             page,
             keyword,
@@ -149,6 +165,7 @@ export default function EquipmentLedger() {
             production_line_id: lineId,
             type,
             status,
+            connection_status: connectionStatus,
         }),
         enabled: canRead,
     });
@@ -230,6 +247,13 @@ export default function EquipmentLedger() {
                     options={EQUIPMENT_STATUSES.map(({ value, label }) => ({ value, label }))}
                     onChange={(value?: EquipmentStatus) => { setStatus(value); setPage(1); }}
                 />
+                <Select
+                    allowClear
+                    placeholder="连接状态"
+                    className="w-32"
+                    options={EQUIPMENT_CONNECTION_STATUSES.map(({ value, label }) => ({ value, label }))}
+                    onChange={(value?: EquipmentConnectionStatus) => { setConnectionStatus(value); setPage(1); }}
+                />
             </Space>
             <Table<Equipment>
                 rowKey="id"
@@ -254,6 +278,17 @@ export default function EquipmentLedger() {
                         render: (_, record) => record.enabled
                             ? <Tag color={statusColor[record.status]}>{record.status_label}</Tag>
                             : <Tag>已停用</Tag>,
+                    },
+                    {
+                        title: '连接状态',
+                        width: 100,
+                        render: (_, record) => {
+                            const connection = EQUIPMENT_CONNECTION_STATUSES.find(
+                                (item) => item.value === record.connection_status,
+                            );
+
+                            return <Tag color={connection?.color}>{record.connection_status_label}</Tag>;
+                        },
                     },
                     {
                         title: '负责人',
