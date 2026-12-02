@@ -2,6 +2,7 @@
 
 namespace App\Modules\Equipment\Resource;
 
+use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Equipment\Model\EquipmentAlarm;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -48,6 +49,8 @@ class EquipmentAlarmResource extends JsonResource
                 'type' => $this->equipment->type,
                 'status' => $this->equipment->status,
                 'status_label' => $this->equipment->statusLabel(),
+                'connection_status' => $this->equipment->connection_status,
+                'connection_status_label' => Equipment::CONNECTION_STATUS_LABELS[$this->equipment->connection_status] ?? $this->equipment->connection_status,
             ]),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

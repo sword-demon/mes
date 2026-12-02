@@ -4,8 +4,10 @@ namespace App\Modules\Equipment\Service;
 
 use App\Core\DataScope\DataScopeGuard;
 use App\Core\Exceptions\ApiException;
+use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Equipment\Model\EquipmentAlarm;
 use App\Modules\Equipment\Model\EquipmentData;
+use App\Modules\Equipment\Model\EquipmentMessage;
 use App\Modules\System\Model\User;
 use App\Modules\System\Service\OperationLogService;
 use App\Modules\System\ValueObject\OperationLogEntry;
@@ -199,6 +201,119 @@ class EquipmentAlarmService
         ]);
 
         $this->logAutomaticCreation($alarm, $message, $level);
+    }
+
+    public function syncSilentAlarm(Equipment $equipment, int $silentSeconds): EquipmentAlarm
+    {
+        $open = EquipmentAlarm::query()
+            ->where('equipment_id', $equipment->id)
+            ->where('alarm_code', EquipmentAlarm::ALARM_DEVICE_SILENT)
+            ->whereIn('status', EquipmentAlarm::OPEN_STATUSES)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($open !== null) {
+            return $open;
+        }
+
+        $latest = EquipmentAlarm::query()
+            ->where('equipment_id', $equipment->id)
+            ->where('alarm_code', EquipmentAlarm::ALARM_DEVICE_SILENT)
+            ->orderByDesc('triggered_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($latest !== null && $equipment->last_seen_at !== null
+            && $latest->triggered_at->greaterThanOrEqualTo($equipment->last_seen_at)) {
+            return $latest;
+        }
+
+        $message = "设备超过 {$silentSeconds} 秒未上报，最后上报 "
+            .($equipment->last_seen_at?->toDateTimeString() ?? '未知');
+
+        return EquipmentAlarm::query()->create([
+            'code' => 'ALM-'.Str::ulid(),
+            'equipment_id' => $equipment->id,
+            'equipment_data_id' => null,
+            'metric' => null,
+            'alarm_code' => EquipmentAlarm::ALARM_DEVICE_SILENT,
+            'message' => $message,
+            'level' => EquipmentAlarm::LEVEL_WARNING,
+            'status' => EquipmentAlarm::PENDING,
+            'threshold' => null,
+            'measured_value' => $silentSeconds,
+            'triggered_at' => now(),
+        ]);
+    }
+
+    public function closeSilentAlarms(Equipment $equipment): void
+    {
+        EquipmentAlarm::query()
+            ->where('equipment_id', $equipment->id)
+            ->where('alarm_code', EquipmentAlarm::ALARM_DEVICE_SILENT)
+            ->where('status', EquipmentAlarm::PENDING)
+            ->update([
+                'status' => EquipmentAlarm::CLOSED,
+                'closed_at' => now(),
+                'handling_note' => '设备恢复上报',
+            ]);
+    }
+
+    public function syncMessageFailureAlarm(Equipment $equipment): void
+    {
+        $failed = EquipmentMessage::query()
+            ->where('equipment_id', $equipment->id)
+            ->where('status', EquipmentMessage::FAILED);
+
+        $count = (clone $failed)->count();
+
+        $open = EquipmentAlarm::query()
+            ->where('equipment_id', $equipment->id)
+            ->where('alarm_code', EquipmentAlarm::ALARM_MESSAGE_FAILED)
+            ->whereIn('status', EquipmentAlarm::OPEN_STATUSES)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($count === 0) {
+            if ($open !== null && $open->status === EquipmentAlarm::PENDING) {
+                $open->update([
+                    'status' => EquipmentAlarm::CLOSED,
+                    'closed_at' => now(),
+                    'handling_note' => '设备消息已全部重试成功',
+                ]);
+            }
+
+            return;
+        }
+
+        $latest = (clone $failed)->orderByDesc('failed_at')->orderByDesc('id')->first();
+        $message = "设备消息处理失败 {$count} 条"
+            .($latest?->last_error ? '；最近错误：'.Str::limit($latest->last_error, 300) : '');
+
+        if ($open !== null) {
+            $open->update([
+                'message' => $message,
+                'measured_value' => $count,
+            ]);
+
+            return;
+        }
+
+        $alarm = EquipmentAlarm::query()->create([
+            'code' => 'ALM-'.Str::ulid(),
+            'equipment_id' => $equipment->id,
+            'equipment_data_id' => null,
+            'metric' => null,
+            'alarm_code' => EquipmentAlarm::ALARM_MESSAGE_FAILED,
+            'message' => $message,
+            'level' => EquipmentAlarm::LEVEL_CRITICAL,
+            'status' => EquipmentAlarm::PENDING,
+            'threshold' => null,
+            'measured_value' => $count,
+            'triggered_at' => now(),
+        ]);
+
+        $this->logAutomaticCreation($alarm, $message, EquipmentAlarm::LEVEL_CRITICAL);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Core\Services\BusinessDay;
 use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Equipment\Model\EquipmentAlarm;
 use App\Modules\Equipment\Service\EquipmentService;
+use App\Modules\Equipment\Service\EquipmentWatchdog;
 use App\Modules\Organization\Model\ProductionLine;
 use App\Modules\Production\Model\ProductionException;
 use App\Modules\Production\Model\ProductionOrder;
@@ -27,6 +28,7 @@ class DashboardService
     public function __construct(
         private readonly EquipmentService $equipments,
         private readonly DataScopeGuard $dataScope,
+        private readonly EquipmentWatchdog $equipmentWatchdog,
     ) {}
 
     /**
@@ -71,6 +73,12 @@ class DashboardService
                 ->enabled()
                 ->inDataScope($scope)
                 ->where('status', Equipment::RUNNING)
+                ->count(),
+            'collector_online' => $this->equipmentWatchdog->isCollectorOnline(),
+            'silent_equipment_count' => Equipment::query()
+                ->enabled()
+                ->inDataScope($scope)
+                ->where('connection_status', Equipment::CONNECTION_SILENT)
                 ->count(),
         ];
     }

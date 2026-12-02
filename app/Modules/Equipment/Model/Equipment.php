@@ -29,12 +29,15 @@ use Illuminate\Support\Carbon;
  * @property int $production_line_id
  * @property string $model
  * @property string $status
+ * @property string $connection_status
+ * @property Carbon|null $last_seen_at
+ * @property int|null $heartbeat_timeout_seconds
  * @property bool $enabled
  * @property int|null $owner_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['code', 'name', 'type', 'workshop_id', 'production_line_id', 'model', 'status', 'enabled', 'owner_id'])]
+#[Fillable(['code', 'name', 'type', 'workshop_id', 'production_line_id', 'model', 'status', 'enabled', 'owner_id', 'heartbeat_timeout_seconds'])]
 #[Table('mes_equipments')]
 #[UseFactory(EquipmentFactory::class)]
 class Equipment extends Model implements HasDataScope
@@ -52,6 +55,12 @@ class Equipment extends Model implements HasDataScope
 
     public const string OFFLINE = 'offline';
 
+    public const string CONNECTION_NEVER_CONNECTED = 'never_connected';
+
+    public const string CONNECTION_ONLINE = 'online';
+
+    public const string CONNECTION_SILENT = 'silent';
+
     public const array STATUSES = [
         self::RUNNING,
         self::IDLE,
@@ -66,6 +75,18 @@ class Equipment extends Model implements HasDataScope
         self::FAULT => '故障',
         self::REPAIR => '维修',
         self::OFFLINE => '离线',
+    ];
+
+    public const array CONNECTION_STATUSES = [
+        self::CONNECTION_NEVER_CONNECTED,
+        self::CONNECTION_ONLINE,
+        self::CONNECTION_SILENT,
+    ];
+
+    public const array CONNECTION_STATUS_LABELS = [
+        self::CONNECTION_NEVER_CONNECTED => '未连接',
+        self::CONNECTION_ONLINE => '在线',
+        self::CONNECTION_SILENT => '失联',
     ];
 
     public const array TYPES = [
@@ -83,6 +104,7 @@ class Equipment extends Model implements HasDataScope
      */
     protected $attributes = [
         'status' => self::IDLE,
+        'connection_status' => self::CONNECTION_NEVER_CONNECTED,
         'enabled' => true,
     ];
 
@@ -159,6 +181,14 @@ class Equipment extends Model implements HasDataScope
     }
 
     /**
+     * The effective silence threshold: the per-device override, or the global default.
+     */
+    public function heartbeatTimeoutSeconds(): int
+    {
+        return max(1, (int) ($this->heartbeat_timeout_seconds ?? config('equipment.silence_timeout_seconds', 300)));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -166,6 +196,8 @@ class Equipment extends Model implements HasDataScope
         return [
             'enabled' => 'boolean',
             'owner_id' => 'integer',
+            'last_seen_at' => 'datetime',
+            'heartbeat_timeout_seconds' => 'integer',
         ];
     }
 }

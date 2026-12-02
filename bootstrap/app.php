@@ -4,6 +4,9 @@ use App\Core\Exceptions\ApiExceptionRenderer;
 use App\Http\Controllers\OpenApiController;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Modules\Equipment\Command\EquipmentWatchdogCommand;
+use App\Modules\Equipment\Command\PruneEquipmentMessages;
+use App\Modules\Equipment\Command\RetryEquipmentMessages;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::get('/api-docs/openapi.json', [OpenApiController::class, 'document'])->name('openapi.document');
         },
     )
+    ->withCommands([
+        EquipmentWatchdogCommand::class,
+        PruneEquipmentMessages::class,
+        RetryEquipmentMessages::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(null);
         $middleware->alias([

@@ -18,7 +18,14 @@ class EquipmentMessageService
         private readonly EquipmentAlarmService $alarms,
     ) {}
 
-    public function consume(string $topic, string $message): EquipmentData
+    /**
+     * Validate one raw MQTT message without writing a sample.
+     *
+     * @return array{equipment_id: int, message_type: string, recorded_at: CarbonImmutable, latest_allowed: CarbonImmutable, data: array<string, mixed>}
+     *
+     * @throws ValidationException
+     */
+    public function validate(string $topic, string $message): array
     {
         $parts = explode('/', $topic);
 
@@ -47,6 +54,7 @@ class EquipmentMessageService
 
         $data = Validator::make($payload, [
             'device_code' => ['required', 'string', 'max:64', Rule::in([$parts[2]])],
+            'message_id' => ['sometimes', 'string', 'max:128'],
             'timestamp' => ['required', 'date_format:Y-m-d\TH:i:s.uP,Y-m-d\TH:i:sP,Y-m-d\TH:i:s.u\Z,Y-m-d\TH:i:s\Z'],
             'status' => ['required', Rule::in([...Equipment::STATUSES, 'standby', 'maintenance'])],
             'temperature' => ['required', 'numeric', 'between:-9999999.999,9999999.999'],
@@ -80,8 +88,37 @@ class EquipmentMessageService
             throw ValidationException::withMessages(['timestamp' => '设备采集时间不得超前服务器时间五分钟以上']);
         }
 
-        return DB::transaction(function () use ($data, $parts, $recordedAt, $latestAllowed): EquipmentData {
-            $equipment = Equipment::query()->where('code', $data['device_code'])->lockForUpdate()->first();
+        $equipment = Equipment::query()->where('code', $data['device_code'])->first();
+
+        if ($equipment === null) {
+            throw ValidationException::withMessages(['device_code' => '设备不存在']);
+        }
+
+        return [
+            'equipment_id' => $equipment->id,
+            'message_type' => $parts[3],
+            'recorded_at' => $recordedAt,
+            'latest_allowed' => $latestAllowed,
+            'data' => $data,
+        ];
+    }
+
+    /**
+     * Persist a previously validated message as an equipment sample.
+     *
+     * @param  array{equipment_id: int, message_type: string, recorded_at: CarbonImmutable, latest_allowed: CarbonImmutable, data: array<string, mixed>}  $validated
+     *
+     * @throws ValidationException
+     */
+    public function persist(array $validated): EquipmentData
+    {
+        return DB::transaction(function () use ($validated): EquipmentData {
+            $data = $validated['data'];
+            $type = $validated['message_type'];
+            $recordedAt = $validated['recorded_at'];
+            $latestAllowed = $validated['latest_allowed'];
+
+            $equipment = Equipment::query()->lockForUpdate()->find($validated['equipment_id']);
 
             if ($equipment === null) {
                 throw ValidationException::withMessages(['device_code' => '设备不存在']);
@@ -89,7 +126,7 @@ class EquipmentMessageService
 
             $sample = EquipmentData::query()->firstOrCreate([
                 'equipment_id' => $equipment->id,
-                'message_type' => $parts[3],
+                'message_type' => $type,
                 'recorded_at' => $recordedAt->format('Y-m-d H:i:s.u'),
             ], [
                 'status' => $data['status'],
@@ -98,7 +135,7 @@ class EquipmentMessageService
                 'pressure' => $data['pressure'],
                 'output' => $data['output'],
                 'runtime_seconds' => $data['runtime_seconds'] ?? null,
-                'alarm' => $parts[3] === EquipmentData::TYPE_ALARM ? [
+                'alarm' => $type === EquipmentData::TYPE_ALARM ? [
                     'code' => $data['alarm_code'],
                     'message' => $data['message'],
                     'level' => $data['level'],
@@ -119,5 +156,13 @@ class EquipmentMessageService
 
             return $sample;
         });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    public function consume(string $topic, string $message): EquipmentData
+    {
+        return $this->persist($this->validate($topic, $message));
     }
 }
