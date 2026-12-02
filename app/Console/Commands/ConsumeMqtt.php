@@ -4,10 +4,11 @@ namespace App\Console\Commands;
 
 use App\Core\Audit\AuditContext;
 use App\Modules\Equipment\Model\EquipmentData;
-use App\Modules\Equipment\Service\EquipmentMessageService;
+use App\Modules\Equipment\Service\EquipmentMessageInbox;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\Contracts\MqttClient;
@@ -16,13 +17,15 @@ use RuntimeException;
 use Throwable;
 
 #[Signature('mes:consume-mqtt {--max-messages=0 : 处理指定数量的有效消息后退出，0 为常驻}')]
-#[Description('订阅设备 MQTT 消息，保存历史并更新设备状态')]
+#[Description('订阅设备 MQTT 消息，写入收件箱并异步更新设备状态')]
 class ConsumeMqtt extends Command
 {
+    private bool $stopping = false;
+
     public function handle(
         MqttClient $mqtt,
         Repository $subscriptions,
-        EquipmentMessageService $messages,
+        EquipmentMessageInbox $inbox,
         AuditContext $context,
     ): int {
         $limit = filter_var($this->option('max-messages'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -44,9 +47,20 @@ class ConsumeMqtt extends Command
         // 设备消息消费属于系统行为：由它触发的告警日志记 source=system。
         $context->set(AuditContext::SOURCE_SYSTEM);
 
-        $stopping = false;
-        $this->trap([SIGINT, SIGTERM], function () use ($mqtt, &$stopping): void {
-            $stopping = true;
+        $heartbeatKey = config('equipment.collector_heartbeat_key', 'mes:equipment:collector-heartbeat');
+        $heartbeatTtl = max(60, (int) config('equipment.collector_stale_seconds', 60) * 2);
+        $lastHeartbeatAt = 0.0;
+        $beat = function () use (&$lastHeartbeatAt, $heartbeatKey, $heartbeatTtl): void {
+            if (microtime(true) - $lastHeartbeatAt < 10) {
+                return;
+            }
+
+            Cache::put($heartbeatKey, now()->getTimestamp(), $heartbeatTtl);
+            $lastHeartbeatAt = microtime(true);
+        };
+
+        $this->trap([SIGINT, SIGTERM], function () use ($mqtt): void {
+            $this->stopping = true;
             $mqtt->interrupt();
         });
         $received = 0;
@@ -67,15 +81,16 @@ class ConsumeMqtt extends Command
             // php-mqtt sends the QoS 1 PUBACK before invoking the callback. A persistent
             // session covers messages missed while offline, not a failure inside the callback.
             $mqtt->connect($settings, (bool) config('mqtt.clean_session', false));
+            $beat();
 
             foreach (EquipmentData::MESSAGE_TYPES as $kind) {
-                $mqtt->subscribe("mes/{$factory}/+/{$kind}", function (string $topic, string $message) use ($mqtt, $messages, $limit, &$received, &$invalid, &$invalidPending, &$lastInvalidWarningAt, &$processedSinceReport, &$lastReportAt, &$failure): void {
+                $mqtt->subscribe("mes/{$factory}/+/{$kind}", function (string $topic, string $message) use ($mqtt, $inbox, $limit, &$received, &$invalid, &$invalidPending, &$lastInvalidWarningAt, &$processedSinceReport, &$lastReportAt, &$failure): void {
                     if ($failure !== null || ($limit > 0 && $received >= $limit)) {
                         return;
                     }
 
                     try {
-                        $messages->consume($topic, $message);
+                        $inbox->accept($topic, $message);
                         $received++;
                         $processedSinceReport++;
                     } catch (ValidationException) {
@@ -99,7 +114,7 @@ class ConsumeMqtt extends Command
 
                     if (microtime(true) - $lastReportAt >= 30) {
                         $this->info(sprintf(
-                            'MQTT 消费中：已处理 %d 条，无效 %d 条，近 30 秒 %d 条，内存 %.1f MB',
+                            'MQTT 消费中：已接收 %d 条，无效 %d 条，近 30 秒 %d 条，内存 %.1f MB',
                             $received,
                             $invalid,
                             $processedSinceReport,
@@ -119,7 +134,7 @@ class ConsumeMqtt extends Command
             $deadline = now()->addSeconds(5);
 
             while ($subscriptions->countSubscriptions() !== count(EquipmentData::MESSAGE_TYPES)) {
-                if ($stopping) {
+                if ($this->stopping) {
                     break;
                 }
 
@@ -138,17 +153,26 @@ class ConsumeMqtt extends Command
                 $mqtt->loopOnce($startedAt, true);
             }
 
-            if (! $stopping) {
+            if (! $this->stopping) {
                 $topics = implode(',', EquipmentData::MESSAGE_TYPES);
                 $this->info("已订阅 mes/{$factory}/+/{$topics}");
-                $mqtt->loop();
+                $loopStartedAt = microtime(true);
+
+                while ($failure === null && ! ($limit > 0 && $received >= $limit)) {
+                    $mqtt->loopOnce($loopStartedAt, true);
+                    $beat();
+
+                    if ($this->stopping) {
+                        break;
+                    }
+                }
             }
 
             if ($failure !== null) {
                 throw $failure;
             }
 
-            $this->info("已处理 {$received} 条设备消息，忽略 {$invalid} 条无效消息");
+            $this->info("已接收 {$received} 条设备消息，忽略 {$invalid} 条无效消息");
         } catch (Throwable $exception) {
             report($exception);
             $this->error('MQTT 消费失败，请检查应用日志');

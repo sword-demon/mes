@@ -31,7 +31,7 @@ it('consumes the three MQTT topics into history and updates equipment through th
                 $callbacks[$kind] = $callback;
             });
     }
-    $client->shouldReceive('loop')->once()->andReturnUsing(function () use (&$callbacks): void {
+    $client->shouldReceive('loopOnce')->once()->andReturnUsing(function () use (&$callbacks): void {
         foreach (['status', 'data', 'alarm'] as $index => $kind) {
             $callbacks[$kind]("mes/F001/EQ-SMT-01/{$kind}", json_encode([
                 'device_code' => 'EQ-SMT-01',
@@ -71,7 +71,7 @@ it('ignores an invalid message and continues consuming the next valid one', func
     $client->shouldReceive('subscribe')->times(3)->andReturnUsing(function (string $topic, callable $callback) use (&$callbacks): void {
         $callbacks[] = $callback;
     });
-    $client->shouldReceive('loop')->once()->andReturnUsing(function () use (&$callbacks, $invalidMessage): void {
+    $client->shouldReceive('loopOnce')->once()->andReturnUsing(function () use (&$callbacks, $invalidMessage): void {
         $callbacks[0]('mes/F001/EQ-SMT-01/status', $invalidMessage);
         $callbacks[1]('mes/F001/EQ-SMT-01/data', json_encode([
             'device_code' => 'EQ-SMT-01',
@@ -131,7 +131,7 @@ it('stops and reports a persistence failure instead of letting the SDK swallow i
     $client->shouldReceive('subscribe')->times(3)->andReturnUsing(function (string $topic, callable $handler) use (&$callback): void {
         $callback = $handler;
     });
-    $client->shouldReceive('loop')->once()->andReturnUsing(function () use (&$callback): void {
+    $client->shouldReceive('loopOnce')->once()->andReturnUsing(function () use (&$callback): void {
         $callback('mes/F001/EQ-SMT-01/data', json_encode([
             'device_code' => 'EQ-SMT-01',
             'timestamp' => '2026-11-16T04:00:00+00:00',
@@ -169,7 +169,7 @@ it('reports a broken MQTT connection and closes the client', function () {
     $client = mock(MqttClient::class);
     $client->shouldReceive('connect')->once();
     $client->shouldReceive('subscribe')->times(3);
-    $client->shouldReceive('loop')->once()->andThrow(new DataTransferException(1, 'connection lost'));
+    $client->shouldReceive('loopOnce')->once()->andThrow(new DataTransferException(1, 'connection lost'));
     $client->shouldReceive('isConnected')->once()->andReturnTrue();
     $client->shouldReceive('disconnect')->once();
 
@@ -181,14 +181,30 @@ it('reports a broken MQTT connection and closes the client', function () {
 
 it('reports a disconnect failure instead of claiming a successful shutdown', function () {
     Exceptions::fake();
+    Equipment::factory()->create(['code' => 'EQ-SMT-01']);
+    $callbacks = [];
     $client = mock(MqttClient::class);
     $client->shouldReceive('connect')->once();
-    $client->shouldReceive('subscribe')->times(3);
-    $client->shouldReceive('loop')->once();
+    $client->shouldReceive('subscribe')->times(3)->andReturnUsing(function (string $topic, callable $callback) use (&$callbacks): void {
+        $callbacks[] = $callback;
+    });
+    $client->shouldReceive('loopOnce')->once()->andReturnUsing(function () use (&$callbacks): void {
+        $callbacks[0]('mes/F001/EQ-SMT-01/data', json_encode([
+            'device_code' => 'EQ-SMT-01',
+            'timestamp' => '2026-11-16T04:00:00+00:00',
+            'status' => 'running',
+            'temperature' => 50,
+            'speed' => 1000,
+            'pressure' => 0.6,
+            'output' => 120,
+        ], JSON_THROW_ON_ERROR));
+    });
+    $client->shouldReceive('interrupt')->once();
     $client->shouldReceive('isConnected')->once()->andReturnTrue();
     $client->shouldReceive('disconnect')->once()->andThrow(new DataTransferException(1, 'disconnect failed'));
 
-    $this->artisan('mes:consume-mqtt')->expectsOutput('MQTT 断开连接失败，请检查应用日志')->assertFailed();
+    $this->artisan('mes:consume-mqtt', ['--max-messages' => 1])
+        ->expectsOutput('MQTT 断开连接失败，请检查应用日志')->assertFailed();
 
     Exceptions::assertReported(DataTransferException::class);
 });
@@ -210,7 +226,7 @@ it('fails when the broker rejects a topic subscription instead of remaining sile
     $client = mock(MqttClient::class);
     $client->shouldReceive('connect')->once();
     $client->shouldReceive('subscribe')->times(3);
-    $client->shouldNotReceive('loop');
+    $client->shouldNotReceive('loopOnce');
     $client->shouldReceive('isConnected')->once()->andReturnTrue();
     $client->shouldReceive('disconnect')->once();
 
@@ -221,19 +237,38 @@ it('fails when the broker rejects a topic subscription instead of remaining sile
 });
 
 it('waits for acknowledgements before announcing the MQTT subscriptions', function () {
+    Equipment::factory()->create(['code' => 'EQ-SMT-01']);
     $repository = Mockery::mock(Repository::class);
     $repository->shouldReceive('countSubscriptions')->twice()->andReturn(0, 3);
     $repository->shouldReceive('countPendingOutgoingMessages')->once()->andReturn(3);
     $this->app->instance(Repository::class, $repository);
     $client = mock(MqttClient::class);
     $client->shouldReceive('connect')->once();
-    $client->shouldReceive('subscribe')->times(3);
-    $client->shouldReceive('loopOnce')->once()->with(Mockery::type('float'), true);
-    $client->shouldReceive('loop')->once();
+    $callbacks = [];
+    $client->shouldReceive('subscribe')->times(3)->andReturnUsing(function (string $topic, callable $callback) use (&$callbacks): void {
+        $callbacks[] = $callback;
+    });
+    $loopCount = 0;
+    $client->shouldReceive('loopOnce')->twice()->with(Mockery::type('float'), true)->andReturnUsing(function () use (&$callbacks, &$loopCount): void {
+        $loopCount++;
+
+        if ($loopCount === 2) {
+            $callbacks[0]('mes/F001/EQ-SMT-01/data', json_encode([
+                'device_code' => 'EQ-SMT-01',
+                'timestamp' => '2026-11-16T04:00:00+00:00',
+                'status' => 'running',
+                'temperature' => 50,
+                'speed' => 1000,
+                'pressure' => 0.6,
+                'output' => 120,
+            ], JSON_THROW_ON_ERROR));
+        }
+    });
+    $client->shouldReceive('interrupt')->once();
     $client->shouldReceive('isConnected')->once()->andReturnTrue();
     $client->shouldReceive('disconnect')->once();
 
-    $this->artisan('mes:consume-mqtt')->expectsOutputToContain('已订阅')->assertSuccessful();
+    $this->artisan('mes:consume-mqtt', ['--max-messages' => 1])->expectsOutputToContain('已订阅')->assertSuccessful();
 });
 
 it('fails when MQTT subscription acknowledgement times out', function () {
@@ -247,7 +282,6 @@ it('fails when MQTT subscription acknowledgement times out', function () {
     $client->shouldReceive('connect')->once();
     $client->shouldReceive('subscribe')->times(3);
     $client->shouldReceive('loopOnce')->once()->andReturnUsing(fn () => $this->travel(6)->seconds());
-    $client->shouldNotReceive('loop');
     $client->shouldReceive('isConnected')->once()->andReturnTrue();
     $client->shouldReceive('disconnect')->once();
 

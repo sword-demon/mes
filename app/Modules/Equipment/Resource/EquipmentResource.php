@@ -24,6 +24,10 @@ class EquipmentResource extends JsonResource
             'model' => $this->model,
             'status' => $this->status,
             'status_label' => $this->statusLabel(),
+            'connection_status' => $this->connection_status,
+            'connection_status_label' => Equipment::CONNECTION_STATUS_LABELS[$this->connection_status] ?? $this->connection_status,
+            'last_seen_at' => $this->last_seen_at?->toISOString(),
+            'heartbeat_timeout_seconds' => $this->heartbeat_timeout_seconds,
             'enabled' => $this->enabled,
             'workshop_id' => $this->workshop_id,
             'workshop' => $this->whenLoaded('workshop', fn () => [

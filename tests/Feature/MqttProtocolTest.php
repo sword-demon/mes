@@ -116,7 +116,7 @@ it('stops the host consumer cleanly on a termination signal', function (int $sig
         $exitCode = $process->wait();
 
         expect($exitCode)->toBe(0);
-        expect($process->getOutput())->toContain('已处理 0 条设备消息');
+        expect($process->getOutput())->toContain('已接收 0 条设备消息');
     } finally {
         if ($process->isRunning()) {
             $process->stop();

@@ -107,9 +107,11 @@ php artisan mes:create-admin
 用 systemd 管理：
 
 ```text
-mes-queue       php artisan queue:work
-mes-scheduler   php artisan schedule:work
-mes-mqtt        php artisan mes:consume-mqtt
+mes-queue-default    php artisan queue:work redis --queue=default
+mes-queue-ai         php artisan queue:work redis --queue=ai
+mes-queue-equipment  php artisan queue:work redis --queue=equipment
+mes-scheduler        php artisan schedule:work
+mes-mqtt             php artisan mes:consume-mqtt
 ```
 
 详细 unit 文件见 `docs/production-deployment.md`。

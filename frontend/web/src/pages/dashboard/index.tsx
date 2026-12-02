@@ -7,7 +7,7 @@ import {
     FileTextOutlined,
     ThunderboltOutlined,
 } from '@ant-design/icons';
-import { Alert, Col, Row, Space, Typography } from 'antd';
+import { Alert, Card, Col, Row, Space, Tag, Typography } from 'antd';
 import { businessTime } from '@/utils/datetime';
 import {
     getDashboardEquipmentStatus,
@@ -115,6 +115,8 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
         qualified_quantity: '0',
         defective_quantity: '0',
         running_equipment_count: 0,
+        collector_online: false,
+        silent_equipment_count: 0,
     };
     const qualityData: DashboardQuality = quality.data ?? {
         qualified_quantity: '0',
@@ -148,6 +150,25 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                     )}
                 </div>
             </Space>
+
+            {overview && (
+                <Card size="small" className="mb-4">
+                    <Space size="large" wrap>
+                        <span>
+                            采集服务：
+                            <Tag color={statistics.collector_online ? 'green' : 'red'}>
+                                {statistics.collector_online ? '正常' : '异常'}
+                            </Tag>
+                        </span>
+                        <span>
+                            失联设备：
+                            <Typography.Text strong type={statistics.silent_equipment_count > 0 ? 'danger' : undefined}>
+                                {statistics.silent_equipment_count} 台
+                            </Typography.Text>
+                        </span>
+                    </Space>
+                </Card>
+            )}
 
             {today.isError ? (
                 <Alert

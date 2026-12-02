@@ -195,6 +195,51 @@ return [
             ],
             $perPage,
         ],
+        'api.equipments.index' => [
+            [
+                'name' => 'connection_status',
+                'in' => 'query',
+                'required' => false,
+                'description' => '连接状态：never_connected/online/silent',
+                'schema' => ['type' => 'string'],
+            ],
+            [
+                'name' => 'status',
+                'in' => 'query',
+                'required' => false,
+                'description' => '运行状态',
+                'schema' => ['type' => 'string'],
+            ],
+            [
+                'name' => 'type',
+                'in' => 'query',
+                'required' => false,
+                'description' => '设备类型',
+                'schema' => ['type' => 'string'],
+            ],
+            [
+                'name' => 'workshop_id',
+                'in' => 'query',
+                'required' => false,
+                'description' => '车间 ID',
+                'schema' => ['type' => 'integer'],
+            ],
+            [
+                'name' => 'production_line_id',
+                'in' => 'query',
+                'required' => false,
+                'description' => '产线 ID',
+                'schema' => ['type' => 'integer'],
+            ],
+            [
+                'name' => 'keyword',
+                'in' => 'query',
+                'required' => false,
+                'description' => '设备编码、名称或型号关键字',
+                'schema' => ['type' => 'string'],
+            ],
+            $perPage,
+        ],
         'api.equipments.history' => [
             [
                 'name' => 'start_at',

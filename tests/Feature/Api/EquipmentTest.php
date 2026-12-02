@@ -20,10 +20,14 @@ it('creates, edits and stops equipment with its workshop, line and owner', funct
         'model' => 'SMT-X200',
         'status' => Equipment::RUNNING,
         'owner_id' => $owner->id,
+        'heartbeat_timeout_seconds' => 120,
     ])->assertOk()
         ->assertJsonPath('data.code', 'EQ-SMT-01')
         ->assertJsonPath('data.status', Equipment::RUNNING)
         ->assertJsonPath('data.status_label', '运行')
+        ->assertJsonPath('data.connection_status', Equipment::CONNECTION_NEVER_CONNECTED)
+        ->assertJsonPath('data.connection_status_label', '未连接')
+        ->assertJsonPath('data.heartbeat_timeout_seconds', 120)
         ->assertJsonPath('data.workshop.code', 'WS01')
         ->assertJsonPath('data.production_line.code', 'PL01')
         ->assertJsonPath('data.owner.employee_no', 'EMP001')
@@ -54,6 +58,26 @@ it('creates, edits and stops equipment with its workshop, line and owner', funct
     ])->assertOk()
         ->assertJsonPath('data.enabled', true)
         ->assertJsonPath('data.status', Equipment::IDLE);
+});
+
+it('filters equipment by connection status', function () {
+    $actor = userWithPermissions(['equipment.ledger.index']);
+    $online = Equipment::factory()->create();
+    $online->forceFill([
+        'connection_status' => Equipment::CONNECTION_ONLINE,
+        'last_seen_at' => now(),
+    ])->save();
+    $silent = Equipment::factory()->create();
+    $silent->forceFill([
+        'connection_status' => Equipment::CONNECTION_SILENT,
+        'last_seen_at' => now()->subMinutes(10),
+    ])->save();
+
+    bearer($actor)->getJson('/api/v1/equipments?connection_status=silent')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.items')
+        ->assertJsonPath('data.items.0.id', $silent->id)
+        ->assertJsonPath('data.items.0.connection_status', Equipment::CONNECTION_SILENT);
 });
 
 it('rejects a production line that belongs to another workshop', function () {

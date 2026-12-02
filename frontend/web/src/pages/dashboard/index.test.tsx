@@ -45,6 +45,8 @@ const payloads: Payloads = {
         qualified_quantity: '950.000',
         defective_quantity: '30.000',
         running_equipment_count: 8,
+        collector_online: true,
+        silent_equipment_count: 1,
     },
     '/dashboard/production-trend': {
         days: 7,
@@ -286,6 +288,10 @@ it('renders the six statistics, five charts and four latest lists', async () => 
     expect(card('合格数量')?.textContent).toContain('950');
     expect(card('不良数量')?.textContent).toContain('30');
     expect(card('运行设备')?.textContent).toContain('8');
+    expect(document.body.textContent).toContain('采集服务');
+    expect(document.body.textContent).toContain('正常');
+    expect(document.body.textContent).toContain('失联设备');
+    expect(document.body.textContent).toContain('1 台');
 
     expect(document.querySelectorAll('[data-testid="chart"]')).toHaveLength(5);
     for (const title of ['近七天生产趋势', '各产线产量对比', '产品合格率', '设备状态分布', '不良原因分布']) {

@@ -124,6 +124,10 @@ class EquipmentAlarm extends Model implements HasDataScope
 
     public const string ALARM_DEVICE_FAULT = 'device_fault';
 
+    public const string ALARM_DEVICE_SILENT = 'device_silent';
+
+    public const string ALARM_MESSAGE_FAILED = 'equipment_message_failed';
+
     /** @var array<string, string> */
     public const array METRIC_ALARM_CODES = [
         'temperature' => 'over_temperature',

@@ -11,6 +11,14 @@ export const EQUIPMENT_STATUSES = [
 
 export type EquipmentStatus = (typeof EQUIPMENT_STATUSES)[number]['value'];
 
+export const EQUIPMENT_CONNECTION_STATUSES = [
+    { value: 'never_connected', label: '未连接', color: 'default' },
+    { value: 'online', label: '在线', color: 'green' },
+    { value: 'silent', label: '失联', color: 'red' },
+] as const;
+
+export type EquipmentConnectionStatus = (typeof EQUIPMENT_CONNECTION_STATUSES)[number]['value'];
+
 export const EQUIPMENT_TYPES = [
     'SMT 贴片机',
     '回流焊设备',
@@ -29,6 +37,10 @@ export type Equipment = {
     model: string;
     status: EquipmentStatus;
     status_label: string;
+    connection_status: EquipmentConnectionStatus;
+    connection_status_label: string;
+    last_seen_at: string | null;
+    heartbeat_timeout_seconds: number | null;
     enabled: boolean;
     workshop_id: number;
     workshop?: { id: number; code: string; name: string };
@@ -53,6 +65,7 @@ export type EquipmentParams = {
     production_line_id?: number;
     type?: EquipmentType;
     status?: EquipmentStatus;
+    connection_status?: EquipmentConnectionStatus;
 };
 
 export type EquipmentPayload = {
@@ -64,6 +77,7 @@ export type EquipmentPayload = {
     model: string;
     status?: EquipmentStatus;
     enabled?: boolean;
+    heartbeat_timeout_seconds?: number | null;
     owner_id: number;
 };
 

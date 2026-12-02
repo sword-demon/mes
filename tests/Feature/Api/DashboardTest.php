@@ -11,6 +11,7 @@ use App\Modules\Production\Model\ProductionTask;
 use App\Modules\Quality\Model\DefectCode;
 use App\Modules\Quality\Model\DefectiveProduct;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * @return array{0: ProductionOrder, 1: ProductionTask, 2: RouteOperation}
@@ -117,7 +118,28 @@ it('returns today business statistics without reversed reports or cancelled orde
         ->assertJsonPath('data.produced_quantity', '10.000')
         ->assertJsonPath('data.qualified_quantity', '8.000')
         ->assertJsonPath('data.defective_quantity', '2.000')
-        ->assertJsonPath('data.running_equipment_count', 2);
+        ->assertJsonPath('data.running_equipment_count', 2)
+        ->assertJsonPath('data.collector_online', false)
+        ->assertJsonPath('data.silent_equipment_count', 0);
+});
+
+it('reports collector health and silent equipment count', function () {
+    Cache::put(
+        config('equipment.collector_heartbeat_key'),
+        now()->getTimestamp(),
+        (int) config('equipment.collector_stale_seconds', 60) * 2,
+    );
+    $equipment = Equipment::factory()->create();
+    $equipment->forceFill([
+        'connection_status' => Equipment::CONNECTION_SILENT,
+        'last_seen_at' => now()->subMinutes(10),
+    ])->save();
+    $actor = userWithPermissions(['dashboard.overview']);
+
+    bearer($actor)->getJson('/api/v1/dashboard/today')
+        ->assertOk()
+        ->assertJsonPath('data.collector_online', true)
+        ->assertJsonPath('data.silent_equipment_count', 1);
 });
 
 it('aggregates the last seven production days on the Shanghai business calendar', function () {

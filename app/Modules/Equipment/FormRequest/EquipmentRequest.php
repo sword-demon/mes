@@ -26,6 +26,7 @@ abstract class EquipmentRequest extends FormRequest
             'production_line_id' => ['required', 'integer', Rule::exists('mes_production_lines', 'id')->where('status', true)],
             'model' => ['required', 'string', 'max:64'],
             'owner_id' => ['required', 'integer', Rule::exists('mes_employees', 'id')->where('status', true)],
+            'heartbeat_timeout_seconds' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:86400'],
         ];
     }
 
@@ -41,6 +42,9 @@ abstract class EquipmentRequest extends FormRequest
             'owner_id.exists' => '设备负责人不存在或已停用',
             'type.in' => '设备类型不正确',
             'status.in' => '设备状态不正确',
+            'heartbeat_timeout_seconds.integer' => '失联判定阈值必须为整数秒',
+            'heartbeat_timeout_seconds.min' => '失联判定阈值至少为 1 秒',
+            'heartbeat_timeout_seconds.max' => '失联判定阈值不能超过 86400 秒',
         ];
     }
 }

@@ -47,11 +47,11 @@ class EquipmentController extends Controller
             $this->entities->paginateQuery(
                 $query,
                 array_filter(
-                    $request->only(['workshop_id', 'production_line_id', 'type', 'status', 'keyword', 'per_page']),
+                    $request->only(['workshop_id', 'production_line_id', 'type', 'status', 'connection_status', 'keyword', 'per_page']),
                     static fn (mixed $value): bool => is_scalar($value),
                 ),
                 ['code', 'name', 'model'],
-                filterColumns: ['workshop_id', 'production_line_id', 'type', 'status'],
+                filterColumns: ['workshop_id', 'production_line_id', 'type', 'status', 'connection_status'],
             ),
             EquipmentResource::class,
         );
