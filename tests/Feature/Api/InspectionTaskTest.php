@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Organization\Model\Employee;
 use App\Modules\Process\Model\Process;
 use App\Modules\Process\Model\RouteOperation;
@@ -201,6 +202,32 @@ it('fails the whole task on one out-of-range value and sends the process back to
     bearer($actor)->postJson($url, [
         'items' => [['inspection_item_id' => $item->id, 'measured_value' => '5']],
     ])->assertUnprocessable()->assertJsonPath('message', '检验任务已判定，不能重复提交');
+});
+
+it('rejects a failed inspection when the equipment is already occupied', function () {
+    [$order, $record] = inspectionCase();
+    $equipment = Equipment::factory()->create();
+    $record->update(['equipment_id' => $equipment->id]);
+    ProcessRecord::factory()->create([
+        'equipment_id' => $equipment->id,
+        'status' => ProcessRecord::PROCESSING,
+        'started_at' => now(),
+    ]);
+    $item = InspectionItem::factory()->create(['code' => 'TEMP-OCC', 'name' => '占用温度']);
+    $actor = inspectionActor();
+    $id = createInspectionTask($actor, [
+        'production_order_id' => $order->id,
+        'inspection_type' => 'ipqc',
+        'process_record_id' => $record->id,
+    ]);
+
+    bearer($actor)->postJson("/api/v1/quality/inspection-tasks/{$id}/record", [
+        'items' => [['inspection_item_id' => $item->id, 'measured_value' => '5.201']],
+        'remark' => '超温',
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', '该设备已有加工中或返工中的工序');
+
+    expect($record->fresh()->status)->toBe(ProcessRecord::INSPECTING);
 });
 
 it('allows re-inspection of the same operation after rework', function () {

@@ -45,6 +45,9 @@ abstract class EquipmentRequest extends FormRequest
             'heartbeat_timeout_seconds.integer' => '失联判定阈值必须为整数秒',
             'heartbeat_timeout_seconds.min' => '失联判定阈值至少为 1 秒',
             'heartbeat_timeout_seconds.max' => '失联判定阈值不能超过 86400 秒',
+            'run_value_map.*.raw.required' => '运行值映射的原始值不能为空',
+            'run_value_map.*.status.required' => '运行值映射的运行状态不能为空',
+            'run_value_map.*.status.in' => '运行状态不正确',
         ];
     }
 }

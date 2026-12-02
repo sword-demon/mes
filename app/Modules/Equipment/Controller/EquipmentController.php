@@ -13,6 +13,7 @@ use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Equipment\Model\EquipmentData;
 use App\Modules\Equipment\Resource\EquipmentResource;
 use App\Modules\Equipment\Resource\EquipmentSummaryResource;
+use App\Modules\Equipment\Service\EquipmentOeeService;
 use App\Modules\Equipment\Service\EquipmentService;
 use App\Modules\Organization\Model\Employee as OrganizationEmployee;
 use App\Modules\Organization\Model\ProductionLine;
@@ -32,6 +33,7 @@ class EquipmentController extends Controller
 
     public function __construct(
         private readonly EquipmentService $equipments,
+        private readonly EquipmentOeeService $oee,
         private readonly EntityService $entities,
         private readonly AccessControlService $access,
         private readonly DataScopeGuard $dataScope,
@@ -149,6 +151,27 @@ class EquipmentController extends Controller
             'end_at' => $end->toISOString(),
             'items' => $samples,
         ]);
+    }
+
+    public function oee(Request $request, Equipment $equipment): JsonResponse
+    {
+        $this->dataScope->ensure($equipment);
+
+        $data = $request->validate([
+            'from' => ['required', 'date'],
+            'to' => ['required', 'date'],
+        ], [
+            'from.required' => '请选择开始时间',
+            'to.required' => '请选择结束时间',
+        ]);
+        $from = CarbonImmutable::parse($data['from'])->utc();
+        $to = CarbonImmutable::parse($data['to'])->utc();
+
+        if ($from->greaterThanOrEqualTo($to)) {
+            throw new ApiException('结束时间必须晚于开始时间', 422);
+        }
+
+        return ApiResponse::success($this->oee->calculate($equipment, $from, $to, $this->dataScope->scope()));
     }
 
     public function store(StoreEquipmentRequest $request): JsonResponse

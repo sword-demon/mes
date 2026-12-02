@@ -32,12 +32,13 @@ use Illuminate\Support\Carbon;
  * @property string $connection_status
  * @property Carbon|null $last_seen_at
  * @property int|null $heartbeat_timeout_seconds
+ * @property array<int, array{raw: string, status: string}>|null $run_value_map
  * @property bool $enabled
  * @property int|null $owner_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['code', 'name', 'type', 'workshop_id', 'production_line_id', 'model', 'status', 'enabled', 'owner_id', 'heartbeat_timeout_seconds'])]
+#[Fillable(['code', 'name', 'type', 'workshop_id', 'production_line_id', 'model', 'status', 'enabled', 'owner_id', 'heartbeat_timeout_seconds', 'run_value_map'])]
 #[Table('mes_equipments')]
 #[UseFactory(EquipmentFactory::class)]
 class Equipment extends Model implements HasDataScope
@@ -198,6 +199,7 @@ class Equipment extends Model implements HasDataScope
             'owner_id' => 'integer',
             'last_seen_at' => 'datetime',
             'heartbeat_timeout_seconds' => 'integer',
+            'run_value_map' => 'array',
         ];
     }
 }
