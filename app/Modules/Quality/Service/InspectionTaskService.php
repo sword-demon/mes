@@ -26,6 +26,8 @@ class InspectionTaskService
         private readonly ProcessRecordService $processRecords,
         private readonly DataScopeGuard $dataScope,
         private readonly OperationLogService $operationLogs,
+        private readonly InspectionItemSetResolver $itemSets,
+        private readonly InspectionTaskBuilder $builder,
     ) {}
 
     /**
@@ -86,42 +88,20 @@ class InspectionTaskService
                 }
             }
 
-            $requiredItems = InspectionItem::query()
-                ->where('status', true)
-                ->with('standard')
-                ->orderBy('id')
-                ->get();
+            $resolved = $type === InspectionTask::IPQC
+                ? $this->itemSets->forProcess($order->product_id, $operation->process_id)
+                : $this->itemSets->forOrder($order->product_id, true);
 
-            if ($requiredItems->isEmpty()) {
-                throw new ApiException('没有启用的检验项目，不能创建检验任务', 422);
-            }
-
-            $missingStandard = $requiredItems->first(fn (InspectionItem $item): bool => $item->standard === null);
-
-            if ($missingStandard !== null) {
-                throw new ApiException("检验项目「{$missingStandard->name}」未维护标准，不能创建检验任务", 422);
-            }
-
-            $task = InspectionTask::query()->create([
-                'production_order_id' => (int) $data['production_order_id'],
-                'process_record_id' => $record?->id,
-                'route_operation_id' => $operation->id,
-                'inspection_cycle' => $record === null ? 0 : $record->inspection_cycle,
-                'inspection_type' => $type,
-                'remark' => $data['remark'] ?? null,
-            ]);
-            $task->requiredItems()->sync($requiredItems->modelKeys());
-
-            $this->operationLogs->record(new OperationLogEntry(
-                action: 'quality.inspection.create',
-                actionName: '新建检验任务',
-                objectType: '检验任务',
-                objectId: $task->id,
-                objectName: $this->taskLabel($task),
-                after: ['检验类型' => InspectionTask::TYPE_LABELS[$type] ?? $type],
-            ));
-
-            return $task;
+            return $this->builder->create(
+                $order,
+                $record,
+                $operation,
+                $type,
+                InspectionTask::SOURCE_MANUAL,
+                $resolved['plan'],
+                $resolved['items'],
+                $data['remark'] ?? null,
+            );
         });
     }
 
@@ -164,7 +144,7 @@ class InspectionTaskService
 
             // The task captures its inspection set at creation, so later
             // standard edits cannot silently widen or narrow the judgement.
-            $requiredItems = $locked->requiredItems()->with('standard')->get();
+            $requiredItems = $locked->requiredItems()->get();
 
             if ($requiredItems->isEmpty()) {
                 throw new ApiException('检验任务未配置检验项目，不能判定', 422);
@@ -182,12 +162,17 @@ class InspectionTaskService
                     throw new ApiException('检验项目不在本任务范围内，不能判定', 422);
                 }
 
-                if ($item->standard === null) {
-                    throw new ApiException("检验项目「{$item->name}」未维护标准，不能判定", 422);
+                $standardValue = $item->pivot->standard_value;
+                $minimum = $item->pivot->min_value;
+                $maximum = $item->pivot->max_value;
+
+                if ($standardValue === null || $minimum === null || $maximum === null) {
+                    throw new ApiException("检验项目「{$item->name}」缺少任务标准快照，不能判定", 422);
                 }
 
-                $minimum = (string) $item->standard->min_value;
-                $maximum = (string) $item->standard->max_value;
+                $standardValue = (string) $standardValue;
+                $minimum = (string) $minimum;
+                $maximum = (string) $maximum;
 
                 if (! is_numeric($measured) || ! is_numeric($minimum) || ! is_numeric($maximum)) {
                     throw new ApiException('实测值或标准值不是有效数字，不能判定', 422);
@@ -202,17 +187,17 @@ class InspectionTaskService
                         '%s=%s（%s~%s）',
                         $item->name,
                         number_format((float) $measured, 3, '.', ''),
-                        $item->standard->min_value,
-                        $item->standard->max_value,
+                        number_format((float) $minimum, 3, '.', ''),
+                        number_format((float) $maximum, 3, '.', ''),
                     );
                 }
 
                 $rows[] = [
                     'inspection_item_id' => $item->id,
                     'measured_value' => $measured,
-                    'standard_value' => $item->standard->standard_value,
-                    'min_value' => $item->standard->min_value,
-                    'max_value' => $item->standard->max_value,
+                    'standard_value' => $standardValue,
+                    'min_value' => $minimum,
+                    'max_value' => $maximum,
                     'passed' => $passed,
                 ];
             }
@@ -317,11 +302,12 @@ class InspectionTaskService
 
     public const array RELATIONS = [
         'productionOrder.product',
+        'qualityPlan',
         'routeOperation.process',
         'processRecord.routeOperation.process',
         'inspector',
         'results.inspectionItem',
-        'requiredItems.standard',
+        'requiredItems',
         'images',
     ];
 }

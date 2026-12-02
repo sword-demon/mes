@@ -8,6 +8,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
     createInspectionTask,
     getInspectionOptions,
+    INSPECTION_TASK_SOURCES,
     INSPECTION_RESULTS,
     INSPECTION_TYPES,
     listInspectionTasks,
@@ -19,6 +20,7 @@ import type {
     InspectionResultFilter,
     InspectionStatus,
     InspectionTask,
+    InspectionTaskSource,
     InspectionTaskPayload,
     InspectionType,
 } from '@/api/quality';
@@ -32,6 +34,8 @@ import RecordInspectionModal from './record-modal';
 
 const typeColor = (type: InspectionType) => INSPECTION_TYPES.find((item) => item.value === type)?.color;
 const resultColor = (status: InspectionStatus) => INSPECTION_RESULTS.find((item) => item.value === status)?.color;
+const sourceColor = (source: InspectionTaskSource) =>
+    INSPECTION_TASK_SOURCES.find((item) => item.value === source)?.color;
 
 export default function InspectionsPage({ recordsOnly = false }: { recordsOnly?: boolean }) {
     const { message } = App.useApp();
@@ -213,6 +217,21 @@ export default function InspectionsPage({ recordsOnly = false }: { recordsOnly?:
                         width: 140,
                         render: (value: InspectionType) => (
                             <Tag color={typeColor(value)}>{INSPECTION_TYPES.find((item) => item.value === value)?.label}</Tag>
+                        ),
+                    },
+                    {
+                        title: '来源',
+                        dataIndex: 'source',
+                        width: 130,
+                        render: (value: InspectionTaskSource, task) => (
+                            <Space direction="vertical" size={0}>
+                                <Tag color={sourceColor(value)}>{task.source_label}</Tag>
+                                {task.quality_plan && (
+                                    <Typography.Text type="secondary" className="text-xs">
+                                        {task.quality_plan.code} {task.quality_plan.version}
+                                    </Typography.Text>
+                                )}
+                            </Space>
                         ),
                     },
                     {

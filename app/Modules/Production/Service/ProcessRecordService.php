@@ -7,6 +7,7 @@ use App\Core\Exceptions\ApiException;
 use App\Modules\Equipment\Service\EquipmentService;
 use App\Modules\Organization\Model\Employee;
 use App\Modules\Process\Model\RouteOperation;
+use App\Modules\Production\Event\ProcessRecordAwaitingInspection;
 use App\Modules\Production\Model\ProcessRecord;
 use App\Modules\Production\Model\ProductionOrder;
 use App\Modules\Production\Model\ProductionTask;
@@ -174,6 +175,10 @@ class ProcessRecordService
                 before: ['状态' => $before],
                 after: ['状态' => $locked->statusLabel()],
             ));
+
+            if ($requiresInspection) {
+                event(new ProcessRecordAwaitingInspection($locked->id));
+            }
 
             return $locked;
         });

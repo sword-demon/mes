@@ -222,11 +222,11 @@ it('allows re-inspection of the same operation after rework', function () {
     app(ProcessRecordService::class)->start($record->fresh(), ['employee_id' => $employee->id]);
     app(ProcessRecordService::class)->complete($record->fresh());
 
-    $second = createInspectionTask($actor, [
-        'production_order_id' => $order->id,
-        'inspection_type' => 'ipqc',
-        'process_record_id' => $record->id,
-    ]);
+    $second = InspectionTask::query()
+        ->where('process_record_id', $record->id)
+        ->whereNull('result')
+        ->sole()
+        ->id;
     bearer($actor)->postJson("/api/v1/quality/inspection-tasks/{$second}/record", [
         'items' => [['inspection_item_id' => $item->id, 'measured_value' => '5']],
     ])->assertOk()->assertJsonPath('data.status', 'passed');
@@ -269,11 +269,10 @@ it('rejects a stale pending task after the process enters a new inspection cycle
     app(ProcessRecordService::class)->start($record->fresh(), ['employee_id' => $employee->id]);
     app(ProcessRecordService::class)->complete($record->fresh());
 
-    createInspectionTask($actor, [
-        'production_order_id' => $order->id,
-        'inspection_type' => 'ipqc',
-        'process_record_id' => $record->id,
-    ]);
+    expect(InspectionTask::query()
+        ->where('process_record_id', $record->id)
+        ->where('inspection_cycle', $record->fresh()->inspection_cycle)
+        ->count())->toBe(1);
 
     bearer($actor)->getJson('/api/v1/quality/inspection-tasks?result=pending')
         ->assertOk()
@@ -347,7 +346,7 @@ it('refuses to create a task when an enabled item has no standard', function () 
     ])->assertUnprocessable()->assertJsonPath('message', "检验项目「{$item->name}」未维护标准，不能创建检验任务");
 });
 
-it('refuses to judge when a required item lost its standard', function () {
+it('judges with the task standard snapshot after the global standard changes', function () {
     [$order, $record] = inspectionCase();
     $item = InspectionItem::factory()->create();
     $actor = inspectionActor();
@@ -356,11 +355,13 @@ it('refuses to judge when a required item lost its standard', function () {
         'inspection_type' => 'ipqc',
         'process_record_id' => $record->id,
     ]);
-    $item->standard()->delete();
+    $item->standard()->update(['standard_value' => 9, 'min_value' => 8.8, 'max_value' => 9.2]);
 
     bearer($actor)->postJson("/api/v1/quality/inspection-tasks/{$id}/record", ['items' => [
         ['inspection_item_id' => $item->id, 'measured_value' => 5],
-    ]])->assertUnprocessable()->assertJsonPath('message', "检验项目「{$item->name}」未维护标准，不能判定");
+    ]])->assertOk()->assertJsonPath('data.status', 'passed')
+        ->assertJsonPath('data.items.0.min_value', '4.800')
+        ->assertJsonPath('data.items.0.max_value', '5.200');
 });
 
 it('requires every enabled inspection item to be measured', function () {

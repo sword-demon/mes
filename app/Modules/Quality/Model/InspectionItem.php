@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $unit
  * @property bool $status
  * @property-read InspectionStandard|null $standard
+ * @property-read InspectionTaskItem|null $pivot Standard snapshot, present only when loaded through {@see InspectionTask::requiredItems()}
  */
 #[Fillable(['code', 'name', 'unit', 'status'])]
 #[Table('mes_inspection_items')]

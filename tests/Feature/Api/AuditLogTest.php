@@ -625,6 +625,7 @@ it('records split, assign and transition logs for tasks', function () {
 });
 
 it('records a log for every flow action with status, result and reason', function () {
+    InspectionItem::factory()->create();
     $line = ProductionLine::factory()->create();
     $order = createScopedOrder($line, 'PO-FLOW-001');
     $team = Team::factory()->create();
@@ -681,6 +682,7 @@ it('records a log for every flow action with status, result and reason', functio
         'production.flow.receive',
         'production.flow.start',
         'production.flow.complete',
+        'quality.inspection.create',
         'production.flow.inspect',
         'production.flow.submit',
         'production.flow.rework',
