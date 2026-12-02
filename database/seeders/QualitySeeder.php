@@ -9,6 +9,7 @@ use App\Modules\Quality\Model\DefectCode;
 use App\Modules\Quality\Model\DefectiveProduct;
 use App\Modules\Quality\Model\InspectionItem;
 use App\Modules\Quality\Model\InspectionTask;
+use App\Modules\Quality\Model\QualityPlan;
 use App\Modules\Quality\Model\ReworkOrder;
 use App\Modules\System\Model\User;
 use Illuminate\Database\Seeder;
@@ -40,7 +41,68 @@ class QualitySeeder extends Seeder
 
             $this->seedDefects();
             $this->seedInspections();
+            $this->seedPlans();
         });
+    }
+
+    /**
+     * One IPQC and one OQC plan make the plan tab non-empty and exercise the
+     * same resolution path the production events use.
+     */
+    private function seedPlans(): void
+    {
+        $order = ProductionOrder::query()
+            ->whereNotIn('status', [ProductionOrder::DRAFT, ProductionOrder::CANCELLED])
+            ->orderBy('code')
+            ->first();
+
+        if ($order === null) {
+            return;
+        }
+
+        $process = RouteOperation::query()
+            ->where('route_id', $order->route_id)
+            ->with('process')
+            ->orderBy('sequence')
+            ->get()
+            ->map(fn (RouteOperation $operation) => $operation->process)
+            ->first(fn ($process) => $process !== null && $process->requires_inspection);
+
+        if ($process === null) {
+            return;
+        }
+
+        $items = InspectionItem::query()
+            ->whereIn('code', ['VOLTAGE', 'TEMPERATURE'])
+            ->orderBy('id')
+            ->pluck('id');
+
+        foreach ([
+            [QualityPlan::IPQC, $process->id, 'QP-IPQC-DEMO', "{$process->name} 过程检验"],
+            [QualityPlan::OQC, null, 'QP-OQC-DEMO', '出货检验'],
+        ] as [$type, $processId, $code, $name]) {
+            $plan = QualityPlan::query()->updateOrCreate(
+                [
+                    'product_id' => $order->product_id,
+                    'inspection_type' => $type,
+                    'process_id' => $processId,
+                    'version' => 'V1',
+                ],
+                [
+                    'code' => $code,
+                    'name' => $name,
+                    'valid_from' => now()->subMonth()->toDateString(),
+                    'valid_to' => null,
+                    'is_active' => true,
+                    'remark' => '演示质检计划',
+                ],
+            );
+            $plan->items()->delete();
+            $items->each(fn (int $itemId, int $sortOrder) => $plan->items()->create([
+                'inspection_item_id' => $itemId,
+                'sort_order' => $sortOrder,
+            ]));
+        }
     }
 
     /**

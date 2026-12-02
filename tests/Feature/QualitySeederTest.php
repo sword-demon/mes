@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Quality\Model\DefectiveProduct;
+use App\Modules\Quality\Model\QualityPlan;
 use Database\Seeders\QualitySeeder;
 
 it('seeds the PRD standards and classified defects without duplicates', function () {
@@ -32,4 +33,17 @@ it('seeds defects in every processing status with the full demo seed', function 
             DefectiveProduct::PROCESSING,
         ])
         ->and(DefectiveProduct::query()->count())->toBe(5);
+});
+
+it('seeds one IPQC and one OQC plan without duplicating them', function () {
+    $this->seed();
+    $this->seed();
+
+    $plans = QualityPlan::query()->orderBy('inspection_type')->get();
+
+    expect($plans)->toHaveCount(2)
+        ->and($plans->pluck('inspection_type')->all())->toBe([QualityPlan::IPQC, QualityPlan::OQC])
+        ->and($plans->firstWhere('inspection_type', QualityPlan::IPQC)->process_id)->not->toBeNull()
+        ->and($plans->firstWhere('inspection_type', QualityPlan::OQC)->process_id)->toBeNull()
+        ->and(QualityPlan::query()->withCount('items')->get()->pluck('items_count')->all())->toBe([2, 2]);
 });

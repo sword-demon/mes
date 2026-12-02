@@ -8,6 +8,7 @@ use App\Modules\Bom\Model\Bom;
 use App\Modules\Organization\Model\ProductionLine;
 use App\Modules\Process\Model\ProcessRoute;
 use App\Modules\Product\Model\Product;
+use App\Modules\Production\Event\ProductionOrderCompleted;
 use App\Modules\Production\Model\ProductionOrder;
 use App\Modules\System\Service\OperationLogService;
 use App\Modules\System\ValueObject\OperationLogEntry;
@@ -160,6 +161,10 @@ class ProductionOrderService
                 before: ['状态' => $before],
                 after: ['状态' => $locked->statusLabel()],
             ));
+
+            if ($action === 'complete') {
+                event(new ProductionOrderCompleted($locked->id));
+            }
 
             return $locked;
         });

@@ -32,6 +32,7 @@ use App\Modules\Quality\Controller\DefectCodeController;
 use App\Modules\Quality\Controller\DefectiveProductController;
 use App\Modules\Quality\Controller\InspectionItemController;
 use App\Modules\Quality\Controller\InspectionTaskController;
+use App\Modules\Quality\Controller\QualityPlanController;
 use App\Modules\System\Controller\AccessTokenController;
 use App\Modules\System\Controller\DepartmentController;
 use App\Modules\System\Controller\LoginLogController;
@@ -84,6 +85,15 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
             ->middleware('permission:quality.standards.create')->name('inspection-items.store');
         Route::put('/inspection-items/{item}', [InspectionItemController::class, 'update'])
             ->middleware('permission:quality.standards.update')->name('inspection-items.update');
+
+        Route::get('/quality-plans/options', [QualityPlanController::class, 'options'])
+            ->middleware('permission:quality.plans.index')->name('quality-plans.options');
+        Route::get('/quality-plans', [QualityPlanController::class, 'index'])
+            ->middleware('permission:quality.plans.index')->name('quality-plans.index');
+        Route::post('/quality-plans', [QualityPlanController::class, 'store'])
+            ->middleware('permission:quality.plans.create')->name('quality-plans.store');
+        Route::put('/quality-plans/{plan}', [QualityPlanController::class, 'update'])
+            ->middleware('permission:quality.plans.update')->name('quality-plans.update');
 
         Route::get('/inspection-tasks/options', [InspectionTaskController::class, 'options'])
             ->middleware('permission:quality.inspections.index')->name('inspection-tasks.options');

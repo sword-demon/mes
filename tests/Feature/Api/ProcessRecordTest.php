@@ -13,6 +13,7 @@ use App\Modules\Production\Model\ProductSn;
 use App\Modules\Production\Service\ProductionTaskService;
 use App\Modules\Production\Service\ProductSnService;
 use App\Modules\Quality\Model\InspectionItem;
+use App\Modules\Quality\Model\InspectionTask;
 
 /**
  * Splits a released order into one task whose route carries one operation per
@@ -297,7 +298,11 @@ it('gates submission of an inspection process behind a passed inspection', funct
         ->assertUnprocessable()
         ->assertJsonPath('message', '需检验工序尚未检验通过，不能提交下道');
 
-    $first = bearer($actor)->postJson($taskUrl, $taskPayload)->assertOk()->json('data.id');
+    $first = InspectionTask::query()
+        ->where('process_record_id', $record->id)
+        ->whereNull('result')
+        ->sole()
+        ->id;
     bearer($actor)->postJson("{$taskUrl}/{$first}/record", [
         'items' => [['inspection_item_id' => $item->id, 'measured_value' => 5.3]],
         'remark' => '焊点虚焊',
@@ -312,7 +317,11 @@ it('gates submission of an inspection process behind a passed inspection', funct
     bearer($actor)->postJson("{$url}/start", ['employee_id' => $employee->id])->assertOk();
     bearer($actor)->postJson("{$url}/complete")->assertOk();
 
-    $second = bearer($actor)->postJson($taskUrl, $taskPayload)->assertOk()->json('data.id');
+    $second = InspectionTask::query()
+        ->where('process_record_id', $record->id)
+        ->whereNull('result')
+        ->sole()
+        ->id;
     bearer($actor)->postJson("{$taskUrl}/{$second}/record", [
         'items' => [['inspection_item_id' => $item->id, 'measured_value' => 5]],
     ])->assertOk()->assertJsonPath('data.status', 'passed');

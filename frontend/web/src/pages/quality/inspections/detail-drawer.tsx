@@ -45,6 +45,12 @@ export default function InspectionDetailDrawer({
                         <Descriptions.Item label="工序" span={2}>
                             {operationLabel(task)}
                         </Descriptions.Item>
+                        <Descriptions.Item label="任务来源">
+                            {task.source_label}
+                            {task.quality_plan
+                                ? `（${task.quality_plan.code} ${task.quality_plan.version}）`
+                                : ''}
+                        </Descriptions.Item>
                         <Descriptions.Item label="检验员">{task.inspector?.name ?? '—'}</Descriptions.Item>
                         <Descriptions.Item label="检验时间">
                             {task.inspected_at ? businessTime(task.inspected_at).format('YYYY-MM-DD HH:mm') : '—'}

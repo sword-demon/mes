@@ -350,6 +350,44 @@ return [
                 'schema' => ['type' => 'string', 'enum' => ['all', 'orders', 'process_records']],
             ],
         ],
+        'api.quality.quality-plans.index' => [
+            [
+                'name' => 'product_id',
+                'in' => 'query',
+                'required' => false,
+                'description' => '产品 ID',
+                'schema' => ['type' => 'integer', 'minimum' => 1],
+            ],
+            [
+                'name' => 'inspection_type',
+                'in' => 'query',
+                'required' => false,
+                'description' => '检验类型：ipqc/oqc',
+                'schema' => ['type' => 'string', 'enum' => ['ipqc', 'oqc']],
+            ],
+            [
+                'name' => 'process_id',
+                'in' => 'query',
+                'required' => false,
+                'description' => '工序 ID',
+                'schema' => ['type' => 'integer', 'minimum' => 1],
+            ],
+            [
+                'name' => 'is_active',
+                'in' => 'query',
+                'required' => false,
+                'description' => '是否启用',
+                'schema' => ['type' => 'boolean'],
+            ],
+            [
+                'name' => 'keyword',
+                'in' => 'query',
+                'required' => false,
+                'description' => '计划编码或名称关键字',
+                'schema' => ['type' => 'string', 'maxLength' => 128],
+            ],
+            $perPage,
+        ],
         'api.system.login-logs.index' => [
             [
                 'name' => 'account',

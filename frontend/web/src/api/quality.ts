@@ -86,6 +86,9 @@ export type InspectionTask = {
     id: number;
     inspection_type: InspectionType;
     inspection_type_label: string;
+    source: InspectionTaskSource;
+    source_label: string;
+    quality_plan: { id: number; code: string; name: string; version: string } | null;
     result: 'passed' | 'failed' | null;
     status: InspectionStatus;
     result_label: string;
@@ -138,6 +141,91 @@ export type InspectionOptions = {
     process_records: InspectionProcessRecordOption[];
 };
 
+export const INSPECTION_TASK_SOURCES = [
+    { value: 'plan', label: '质检计划', color: 'blue' },
+    { value: 'fallback', label: '兜底检验', color: 'orange' },
+    { value: 'manual', label: '手工创建', color: 'default' },
+] as const;
+
+export type InspectionTaskSource = (typeof INSPECTION_TASK_SOURCES)[number]['value'];
+
+export type QualityPlanItemRef = {
+    inspection_item_id: number;
+    code: string | null;
+    name: string | null;
+    unit: string | null;
+    standard_value: string | null;
+    min_value: string | null;
+    max_value: string | null;
+    sort_order: number;
+};
+
+export type QualityPlanOverlap = {
+    id: number;
+    code: string;
+    name: string;
+    version: string;
+    valid_from: string;
+    valid_to: string | null;
+};
+
+export type QualityPlan = {
+    id: number;
+    code: string;
+    name: string;
+    product: { id: number; code: string; name: string };
+    inspection_type: InspectionType;
+    inspection_type_label: string;
+    process: { id: number; code: string; name: string } | null;
+    version: string;
+    valid_from: string;
+    valid_to: string | null;
+    is_active: boolean;
+    remark: string | null;
+    items: QualityPlanItemRef[];
+    overlapping_plans: QualityPlanOverlap[];
+    created_at: string;
+    updated_at: string;
+};
+
+export type QualityPlanPayload = {
+    code: string;
+    name: string;
+    product_id: number;
+    inspection_type: InspectionType;
+    process_id: number | null;
+    version: string;
+    valid_from: string;
+    valid_to: string | null;
+    is_active: boolean;
+    remark?: string | null;
+    items: number[];
+};
+
+export type QualityPlanParams = {
+    page?: number;
+    per_page?: number;
+    keyword?: string;
+    product_id?: number;
+    inspection_type?: InspectionType;
+    process_id?: number;
+    is_active?: boolean;
+};
+
+export type QualityPlanOptions = {
+    products: { id: number; code: string; name: string }[];
+    processes: { id: number; code: string; name: string; requires_inspection: boolean }[];
+    inspection_items: {
+        id: number;
+        code: string;
+        name: string;
+        unit: string;
+        standard_value: string | null;
+        min_value: string | null;
+        max_value: string | null;
+    }[];
+};
+
 export function listInspectionItems(params: BasicDataParams = {}) {
     return api.get<Paginated<InspectionItem>>('/quality/inspection-items', params);
 }
@@ -160,6 +248,22 @@ export function createDefectCode(payload: DefectCodePayload) {
 
 export function updateDefectCode(id: number, payload: Partial<DefectCodePayload>) {
     return api.put<DefectCode>(`/quality/defect-codes/${id}`, payload);
+}
+
+export function listQualityPlans(params: QualityPlanParams = {}) {
+    return api.get<Paginated<QualityPlan>>('/quality/quality-plans', params);
+}
+
+export function getQualityPlanOptions() {
+    return api.get<QualityPlanOptions>('/quality/quality-plans/options');
+}
+
+export function createQualityPlan(payload: QualityPlanPayload) {
+    return api.post<QualityPlan>('/quality/quality-plans', payload);
+}
+
+export function updateQualityPlan(id: number, payload: Partial<QualityPlanPayload>) {
+    return api.put<QualityPlan>(`/quality/quality-plans/${id}`, payload);
 }
 
 export function listInspectionTasks(params: InspectionTaskParams = {}) {

@@ -7,6 +7,7 @@ import {
 import type { InspectionItem, InspectionItemPayload, DefectCode, DefectCodePayload } from '@/api/quality';
 import { useAuthStore } from '@/stores/auth';
 import { can } from '@/utils/permission';
+import QualityPlansPage from '../plans';
 
 export default function QualityStandards() {
     const user = useAuthStore((state) => state.user);
@@ -54,6 +55,9 @@ export default function QualityStandards() {
                     ]}
                 />
             ),
+        }] : []),
+        ...(can(user, 'quality.plans.index') ? [{
+            key: 'plans', label: '质检计划', children: <QualityPlansPage />,
         }] : []),
     ];
 
