@@ -4,12 +4,14 @@ namespace App\Modules\Production\Service;
 
 use App\Core\DataScope\DataScopeGuard;
 use App\Core\Exceptions\ApiException;
+use App\Modules\Equipment\Model\Equipment;
 use App\Modules\Equipment\Service\EquipmentService;
 use App\Modules\Organization\Model\Employee;
 use App\Modules\Process\Model\RouteOperation;
 use App\Modules\Production\Event\ProcessRecordAwaitingInspection;
 use App\Modules\Production\Model\ProcessRecord;
 use App\Modules\Production\Model\ProductionOrder;
+use App\Modules\Production\Model\ProductionReport;
 use App\Modules\Production\Model\ProductionTask;
 use App\Modules\Production\Model\ProductSn;
 use App\Modules\System\Service\OperationLogService;
@@ -121,6 +123,9 @@ class ProcessRecordService
                 $this->ensureSerialNumberFreeForTask($sn, $task);
             }
 
+            $this->ensureEquipmentUnchanged($locked, $equipmentId);
+            $this->ensureEquipmentFree($locked, $equipmentId);
+
             $locked->update([
                 'status' => ProcessRecord::PROCESSING,
                 'employee_id' => $employee->id,
@@ -206,6 +211,7 @@ class ProcessRecordService
                     throw new ApiException('检验不合格必须填写原因', 422);
                 }
 
+                $this->ensureEquipmentFree($locked, $locked->equipment_id);
                 $this->markForRework($locked, $reason);
             }
 
@@ -317,6 +323,8 @@ class ProcessRecordService
                 );
             }
 
+            $this->ensureEquipmentFree($locked, $locked->equipment_id);
+
             $locked->update([
                 'status' => ProcessRecord::REWORKING,
                 'exception_reason' => $reason,
@@ -360,6 +368,7 @@ class ProcessRecordService
                 );
             }
 
+            $this->ensureEquipmentFree($locked, $locked->equipment_id);
             $this->markForRework($locked, $reason);
 
             $this->operationLogs->record(new OperationLogEntry(
@@ -411,6 +420,50 @@ class ProcessRecordService
             'rework_reason' => $reason,
             'rework_at' => now(),
         ]);
+    }
+
+    /**
+     * @throws ApiException
+     */
+    private function ensureEquipmentUnchanged(ProcessRecord $record, ?int $equipmentId): void
+    {
+        $current = $record->equipment_id === null ? null : (int) $record->equipment_id;
+
+        if ($current === $equipmentId) {
+            return;
+        }
+
+        $hasEffectiveReport = ProductionReport::query()
+            ->where('production_task_id', $record->production_task_id)
+            ->where('route_operation_id', $record->route_operation_id)
+            ->where('type', '!=', ProductionReport::REVERSED)
+            ->exists();
+
+        if ($hasEffectiveReport) {
+            throw new ApiException('已有有效报工，不能更换设备', 422);
+        }
+    }
+
+    /**
+     * @throws ApiException
+     */
+    private function ensureEquipmentFree(ProcessRecord $record, ?int $equipmentId): void
+    {
+        if ($equipmentId === null) {
+            return;
+        }
+
+        Equipment::query()->whereKey($equipmentId)->lockForUpdate()->first();
+
+        $occupied = ProcessRecord::query()
+            ->where('equipment_id', $equipmentId)
+            ->whereKeyNot($record->id)
+            ->whereIn('status', [ProcessRecord::PROCESSING, ProcessRecord::REWORKING])
+            ->exists();
+
+        if ($occupied) {
+            throw new ApiException('该设备已有加工中或返工中的工序', 422);
+        }
     }
 
     /**

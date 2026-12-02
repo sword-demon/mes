@@ -8,6 +8,7 @@ use App\Modules\Process\Model\Process;
 use App\Modules\Process\Model\RouteOperation;
 use App\Modules\Production\Model\ProcessRecord;
 use App\Modules\Production\Model\ProductionOrder;
+use App\Modules\Production\Model\ProductionReport;
 use App\Modules\Production\Model\ProductionTask;
 use App\Modules\Production\Model\ProductSn;
 use App\Modules\Production\Service\ProductionTaskService;
@@ -480,4 +481,127 @@ it('requires the matching permission for every flow endpoint', function () {
             ->assertForbidden()
             ->assertJsonPath('code', 403);
     }
+});
+
+it('rejects starting a second operation on an occupied equipment', function () {
+    [$task, $records, $employee] = flowTask([false]);
+    $lineId = ProductionOrder::query()->whereKey($task->production_order_id)->value('production_line_id');
+    $line = ProductionLine::query()->findOrFail($lineId);
+    $equipment = Equipment::factory()->create([
+        'production_line_id' => $line->id,
+        'workshop_id' => $line->workshop_id,
+        'status' => Equipment::RUNNING,
+    ]);
+    $actor = userWithPermissions(['production.flows.start']);
+    bearer($actor)->postJson("/api/v1/production/process-records/{$records->first()->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $equipment->id,
+    ])->assertOk();
+
+    $order = ProductionOrder::factory()->create([
+        'status' => ProductionOrder::RELEASED,
+        'production_line_id' => $line->id,
+        'planned_quantity' => 10,
+    ]);
+    RouteOperation::factory()->create(['route_id' => $order->route_id, 'sequence' => 1]);
+    $second = app(ProductionTaskService::class)->split($order, ['planned_quantity' => 10]);
+    $other = ProcessRecord::query()->where('production_task_id', $second->id)->firstOrFail();
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$other->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $equipment->id,
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', '该设备已有加工中或返工中的工序');
+});
+
+it('lets the occupying operation enter rework and rejects another operation that tries to', function () {
+    [$task, $records, $employee] = flowTask([false]);
+    $lineId = ProductionOrder::query()->whereKey($task->production_order_id)->value('production_line_id');
+    $line = ProductionLine::query()->findOrFail($lineId);
+    $equipment = Equipment::factory()->create([
+        'production_line_id' => $line->id,
+        'workshop_id' => $line->workshop_id,
+        'status' => Equipment::RUNNING,
+    ]);
+    $actor = userWithPermissions(['production.flows.start', 'production.flows.exception', 'production.flows.rework']);
+    $first = $records->first();
+    bearer($actor)->postJson("/api/v1/production/process-records/{$first->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $equipment->id,
+    ])->assertOk();
+
+    $order = ProductionOrder::factory()->create([
+        'status' => ProductionOrder::RELEASED,
+        'production_line_id' => $line->id,
+        'planned_quantity' => 10,
+    ]);
+    RouteOperation::factory()->create(['route_id' => $order->route_id, 'sequence' => 1]);
+    $secondTask = app(ProductionTaskService::class)->split($order, ['planned_quantity' => 10]);
+    $second = ProcessRecord::query()->where('production_task_id', $secondTask->id)->firstOrFail();
+    $second->update([
+        'status' => ProcessRecord::INSPECTING,
+        'equipment_id' => $equipment->id,
+        'started_at' => now(),
+    ]);
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$second->id}/exception", [
+        'reason' => '尺寸超差',
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', '该设备已有加工中或返工中的工序');
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$first->id}/exception", [
+        'reason' => '设备报警',
+    ])->assertOk()
+        ->assertJsonPath('data.status', ProcessRecord::REWORKING);
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$second->id}/rework", [
+        'reason' => '仍被占用',
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', '该设备已有加工中或返工中的工序');
+});
+
+it('freezes the equipment after an effective report and releases it once that report is reversed', function () {
+    [$task, $records, $employee] = flowTask([false]);
+    $lineId = ProductionOrder::query()->whereKey($task->production_order_id)->value('production_line_id');
+    $line = ProductionLine::query()->findOrFail($lineId);
+    $equipment = Equipment::factory()->create([
+        'production_line_id' => $line->id,
+        'workshop_id' => $line->workshop_id,
+        'status' => Equipment::RUNNING,
+    ]);
+    $replacement = Equipment::factory()->create([
+        'production_line_id' => $line->id,
+        'workshop_id' => $line->workshop_id,
+        'status' => Equipment::RUNNING,
+    ]);
+    $actor = userWithPermissions(['production.flows.start', 'production.flows.exception']);
+    $record = $records->first();
+    bearer($actor)->postJson("/api/v1/production/process-records/{$record->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $equipment->id,
+    ])->assertOk();
+    bearer($actor)->postJson("/api/v1/production/process-records/{$record->id}/exception", [
+        'reason' => '等待换机',
+    ])->assertOk();
+    $report = ProductionReport::factory()->create([
+        'production_task_id' => $task->id,
+        'route_operation_id' => $record->route_operation_id,
+        'quantity' => 1,
+        'qualified_quantity' => 1,
+        'defective_quantity' => 0,
+    ]);
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$record->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $replacement->id,
+    ])->assertUnprocessable()
+        ->assertJsonPath('message', '已有有效报工，不能更换设备');
+
+    $report->update(['type' => ProductionReport::REVERSED]);
+
+    bearer($actor)->postJson("/api/v1/production/process-records/{$record->id}/start", [
+        'employee_id' => $employee->id,
+        'equipment_id' => $replacement->id,
+    ])->assertOk()
+        ->assertJsonPath('data.equipment_id', $replacement->id);
 });

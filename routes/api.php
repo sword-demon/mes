@@ -380,6 +380,8 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(function ()
             ->middleware('permission:equipment.monitor.index|equipment.history.index')->name('monitor');
         Route::get('/{equipment}/history', [EquipmentController::class, 'history'])
             ->middleware('permission:equipment.history.index')->name('history');
+        Route::get('/{equipment}/oee', [EquipmentController::class, 'oee'])
+            ->middleware('permission:equipment.history.index')->name('oee');
         Route::get('/', [EquipmentController::class, 'index'])
             ->middleware('permission:equipment.ledger.index')->name('index');
         Route::post('/', [EquipmentController::class, 'store'])
