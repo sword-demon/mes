@@ -161,7 +161,8 @@ flowchart TB
     subgraph Device["设备数据链路"]
         Simulator["MQTT 设备模拟器"]
         EMQX["EMQX 5.8"]
-        Consumer["mes:consume-mqtt<br/>设备消息消费"]
+        Consumer["mes:consume-mqtt<br/>设备消息采集"]
+        Worker["equipment worker<br/>消息解析"]
     end
 
     Web --> Vite
@@ -175,7 +176,9 @@ flowchart TB
     Scheduler --> MySQL
     Simulator -->|状态 / 数据 / 告警| EMQX
     EMQX --> Consumer
-    Consumer -->|EquipmentMessageService| API
+    Consumer -->|幂等写入收件箱| MySQL
+    Worker -->|解析样本 / 更新状态 / 告警| MySQL
+    Scheduler -->|设备失联看门狗| MySQL
 ```
 
 架构要点：
@@ -184,7 +187,7 @@ flowchart TB
 - 所有接口统一使用 `/api/v1` 前缀，返回 `{ code, message, data, timestamp }` 响应结构；登录后使用 Sanctum Bearer Token 认证。
 - 权限由“用户 → 角色 → 权限 → 菜单”驱动，并支持 `all / factory / line` 数据范围；前端根据 `/me` 返回的菜单渲染导航和路由守卫。
 - MySQL 保存业务数据；Redis 承担 Session、Cache 与 Queue 基础设施；OpenAPI 文档与接口实现同源生成。
-- 设备模拟器按 `mes/{factory}/{device}/{status|data|alarm}` 发布消息，`mes:consume-mqtt` 消费后写入设备历史、更新实时状态并评估告警。
+- 设备模拟器按 `mes/{factory}/{device}/{status|data|alarm}` 发布消息，`mes:consume-mqtt` 校验后幂等写入设备消息收件箱；`equipment` worker 异步解析为设备历史、更新实时状态并评估告警；`mes:equipment-watchdog` 负责失联判定与积压重投。
 
 ## 核心业务流程
 
@@ -377,10 +380,13 @@ npm run dev
 ### 设备数据与定时任务
 
 ```bash
-# 订阅 EMQX 设备消息，写入设备历史、状态与告警
+# 订阅 EMQX 设备消息，校验后写入收件箱
 php artisan mes:consume-mqtt
 
-# 本地运行 Scheduler（库存预警扫描、设备历史清理）
+# 解析设备消息收件箱
+php artisan queue:work redis --queue=equipment --timeout=60 --tries=3
+
+# 本地运行 Scheduler（库存预警、设备失联、设备数据/消息清理）
 php artisan schedule:work
 ```
 

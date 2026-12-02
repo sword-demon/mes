@@ -65,6 +65,10 @@ MQTT_CLEAN_SESSION=false
 MQTT_MAX_PAYLOAD_BYTES=65536
 
 EQUIPMENT_DATA_RETENTION_DAYS=31
+EQUIPMENT_SILENCE_TIMEOUT_SECONDS=300
+EQUIPMENT_COLLECTOR_STALE_SECONDS=60
+EQUIPMENT_MESSAGE_PROCESSED_RETENTION_DAYS=7
+EQUIPMENT_MESSAGE_FAILED_RETENTION_DAYS=30
 
 # 生产默认关闭接口文档；需要临时查阅时改为 true 并重新缓存配置
 OPENAPI_ENABLED=false
@@ -87,7 +91,7 @@ EMQX_DASHBOARD_HOST_PORT=18083
 - `DB_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`EMQX_DASHBOARD_PASSWORD` 缺失时，生产 Compose 会直接报错拒绝启动。
 - `MQTT_CLEAN_SESSION=false` 让 EMQX 保留消费者离线期间的 QoS 1 消息；运行多个消费者时，每个实例必须配置唯一的 `MQTT_CLIENT_ID`。
 - `php-mqtt` 在回调执行前确认 QoS 1 消息；持久会话只覆盖离线期间。若入库失败也必须重投，需要改用支持手动 ACK 的客户端或 broker bridge。
-- `MQTT_MAX_PAYLOAD_BYTES` 限制单条设备消息大小；`EQUIPMENT_DATA_RETENTION_DAYS` 控制历史保留天数，`mes:prune-equipment-data` 由 `mes-scheduler` 每天 03:10 清理。
+- `MQTT_MAX_PAYLOAD_BYTES` 限制单条设备消息大小；`EQUIPMENT_DATA_RETENTION_DAYS` 控制历史保留天数，`mes:prune-equipment-data` 由 `mes-scheduler` 每天 03:10 清理。`EQUIPMENT_SILENCE_TIMEOUT_SECONDS` 是设备失联的默认阈值，单台设备可在台账里覆盖；`EQUIPMENT_COLLECTOR_STALE_SECONDS` 是采集器心跳过期时间；设备消息的已处理/失败保留天数分别由 `EQUIPMENT_MESSAGE_PROCESSED_RETENTION_DAYS` 与 `EQUIPMENT_MESSAGE_FAILED_RETENTION_DAYS` 控制，`mes:prune-equipment-messages` 每天 03:20 清理。
 - 生产启动流程不执行全量 `DatabaseSeeder`；RBAC 元数据与首个管理员由 `php artisan mes:create-admin` 显式初始化，不填充演示业务数据。
 - 不要把 `.env` 提交到 Git，也不要在 Nginx 根目录暴露它。
 
@@ -218,7 +222,28 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-两个队列必须使用独立进程：AI 任务单次可执行 180 秒，与业务任务共用一个 worker 会互相阻塞，且超时只能取最大值。
+```ini
+# /etc/systemd/system/mes-queue-equipment.service
+[Unit]
+Description=MES equipment message worker
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/mes
+ExecStart=/usr/bin/php /var/www/mes/artisan queue:work redis --queue=equipment --sleep=3 --timeout=60 --tries=3 --max-time=3600
+ExecReload=/usr/bin/php /var/www/mes/artisan queue:restart
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+业务、AI、设备消息三个队列必须使用独立进程：AI 任务单次可执行 180 秒，设备消息又是高频突发流量，与业务任务共用一个 worker 会互相阻塞。
 
 ```ini
 # /etc/systemd/system/mes-scheduler.service
@@ -262,8 +287,8 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now mes-queue-default mes-queue-ai mes-scheduler mes-mqtt
-sudo systemctl status mes-queue-default mes-queue-ai mes-scheduler mes-mqtt
+sudo systemctl enable --now mes-queue-default mes-queue-ai mes-queue-equipment mes-scheduler mes-mqtt
+sudo systemctl status mes-queue-default mes-queue-ai mes-queue-equipment mes-scheduler mes-mqtt
 ```
 
 ### 4.8 启动顺序
@@ -292,7 +317,7 @@ sudo systemctl restart mes-queue-default mes-queue-ai mes-scheduler mes-mqtt
 php artisan up
 ```
 
-`queue:work` 与 `mes:consume-mqtt` 不会自动加载新代码，发布后必须重启对应服务。数据库迁移前先备份数据库与 `storage/app/public`。
+`queue:work`（含 `mes-queue-equipment`）与 `mes:consume-mqtt` 不会自动加载新代码，发布后必须重启对应服务。数据库迁移前先备份数据库与 `storage/app/public`。
 若本次发布包含菜单、权限或角色定义变更，额外执行 `php artisan db:seed --class=AccessControlSeeder --force`。
 
 ## 6. 数据持久化与备份
@@ -370,7 +395,7 @@ curl -i -X POST https://mes.example.com/api/v1/auth/tokens \
 
 **队列或 MQTT 不消费**
 
-查看 `journalctl -u mes-queue-default -u mes-queue-ai -u mes-mqtt -f`。确认 Redis 健康、`MQTT_HOST=127.0.0.1`、`MQTT_PORT=11883`；远端设备连不上时检查 `MQTT_BIND` 与防火墙。改完代码后执行 `php artisan queue:restart` 并重启 `mes-mqtt`。
+查看 `journalctl -u mes-queue-default -u mes-queue-ai -u mes-queue-equipment -u mes-mqtt -f`。确认 Redis 健康、`MQTT_HOST=127.0.0.1`、`MQTT_PORT=11883`；远端设备连不上时检查 `MQTT_BIND` 与防火墙。改完代码后执行 `php artisan queue:restart` 并重启 `mes-mqtt`。
 
 **Compose 报缺少密码**
 
