@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
     CheckCircleOutlined,
@@ -106,6 +107,27 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
         queryFn: getLatestAlarms,
         enabled: canOverview,
     });
+
+    const trendChart = useMemo(
+        () => trendOption(trend.data ?? { days: 7, items: [] }),
+        [trend.data],
+    );
+    const linesChart = useMemo(
+        () => lineComparisonOption(lines.data ?? { items: [] }),
+        [lines.data],
+    );
+    const qualityCharts = useMemo(() => {
+        const data = quality.data ?? {
+            qualified_quantity: '0', defective_quantity: '0', total_quantity: '0',
+            qualified_rate: '0', defect_reasons: [],
+        };
+
+        return { rate: qualifiedRateOption(data), reasons: defectReasonOption(data) };
+    }, [quality.data]);
+    const equipmentChart = useMemo(
+        () => equipmentStatusOption(equipmentStatus.data ?? { items: [] }),
+        [equipmentStatus.data],
+    );
 
     const statistics: DashboardToday = today.data ?? {
         date: '',
@@ -238,7 +260,7 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                         error={trend.error}
                         empty={trendEmpty}
                         emptyText={canTrend ? '暂无生产趋势数据' : '无生产趋势查看权限'}
-                        option={trendOption(trend.data ?? { days: 7, items: [] })}
+                        option={trendChart}
                     />
                 </Col>}
                 {showTrend && <Col xs={24} xl={12}>
@@ -248,7 +270,7 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                         error={lines.error}
                         empty={linesEmpty}
                         emptyText={canTrend ? '暂无产线对比数据' : '无生产趋势查看权限'}
-                        option={lineComparisonOption(lines.data ?? { items: [] })}
+                        option={linesChart}
                     />
                 </Col>}
                 {showQuality && <Col xs={24} xl={overview ? 8 : 12}>
@@ -258,7 +280,7 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                         error={quality.error}
                         empty={Number(qualityData.total_quantity) === 0}
                         emptyText={canQuality ? '暂无合格率数据' : '无质量统计查看权限'}
-                        option={qualifiedRateOption(qualityData)}
+                        option={qualityCharts.rate}
                     />
                 </Col>}
                 {showEquipment && <Col xs={24} xl={overview ? 8 : 24}>
@@ -268,7 +290,7 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                         error={equipmentStatus.error}
                         empty={equipmentTotal === 0}
                         emptyText={canEquipment ? '暂无设备状态数据' : '无设备状态查看权限'}
-                        option={equipmentStatusOption(equipmentStatusData)}
+                        option={equipmentChart}
                     />
                 </Col>}
                 {showQuality && <Col xs={24} xl={overview ? 8 : 12}>
@@ -278,7 +300,7 @@ export default function Dashboard({ view = 'overview' }: { view?: DashboardView 
                         error={quality.error}
                         empty={qualityData.defect_reasons.length === 0}
                         emptyText={canQuality ? '暂无不良原因数据' : '无质量统计查看权限'}
-                        option={defectReasonOption(qualityData)}
+                        option={qualityCharts.reasons}
                     />
                 </Col>}
             </Row>

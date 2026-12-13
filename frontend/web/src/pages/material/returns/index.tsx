@@ -175,8 +175,10 @@ function ApproveModal({ materialReturn, onClose }: { materialReturn: MaterialRet
             })),
         }),
         onSuccess: async () => {
-            await client.invalidateQueries({ queryKey: ['material.returns'] });
-            await client.invalidateQueries({ queryKey: ['inventory'] });
+            await Promise.all([
+                client.invalidateQueries({ queryKey: ['material.returns'] }),
+                client.invalidateQueries({ queryKey: ['inventory'] }),
+            ]);
             message.success('退料已审核，库存已恢复');
             onClose();
         },

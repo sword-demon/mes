@@ -14,7 +14,7 @@ import {
     Typography,
 } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getEquipmentHistory, getEquipmentMonitor } from '@/api/equipment';
 import type { EquipmentHistorySample } from '@/api/equipment';
 import EChart from '@/components/echart';
@@ -32,7 +32,7 @@ export default function EquipmentHistory() {
     const { message } = App.useApp();
     const user = useAuthStore((state) => state.user);
     const canHistory = can(user, 'equipment.history.index');
-    const [selectedId, setSelectedId] = useState<number>();
+    const [equipmentId, setEquipmentId] = useState<number>();
     const [range, setRange] = useState<[Dayjs, Dayjs]>(() => defaultRange());
 
     const monitor = useQuery({
@@ -41,6 +41,7 @@ export default function EquipmentHistory() {
         enabled: canHistory,
     });
     const equipments = monitor.data?.items ?? [];
+    const selectedId = equipmentId ?? equipments[0]?.id;
 
     const history = useQuery({
         queryKey: ['equipment', 'history', selectedId, range[0].toISOString(), range[1].toISOString()],
@@ -51,11 +52,13 @@ export default function EquipmentHistory() {
         enabled: canHistory && selectedId !== undefined,
     });
 
-    useEffect(() => {
-        if (selectedId === undefined && equipments.length > 0) {
-            setSelectedId(equipments[0].id);
-        }
-    }, [equipments, selectedId]);
+    const charts = useMemo(
+        () => METRICS.map((metric) => ({
+            ...metric,
+            option: metricChartOption(history.data?.items ?? [], metric),
+        })),
+        [history.data?.items],
+    );
 
     if (!canHistory) {
         return <Alert type="warning" showIcon title="没有设备历史数据权限" />;
@@ -97,7 +100,7 @@ export default function EquipmentHistory() {
                     loading={monitor.isLoading}
                     placeholder="选择设备"
                     value={selectedId}
-                    onChange={setSelectedId}
+                    onChange={setEquipmentId}
                     options={equipments.map((equipment) => ({
                         value: equipment.id,
                         label: `${equipment.code} ${equipment.name}`,
@@ -129,7 +132,7 @@ export default function EquipmentHistory() {
                     <Empty description="暂无历史数据" />
                 ) : (
                     <Row gutter={[16, 16]}>
-                        {METRICS.map((metric) => (
+                        {charts.map((metric) => (
                             <Col xs={24} xl={12} key={metric.key}>
                                 <Card
                                     title={
@@ -147,7 +150,7 @@ export default function EquipmentHistory() {
                                 >
                                     <EChart
                                         className="h-56 w-full"
-                                        option={metricChartOption(samples, metric)}
+                                        option={metric.option}
                                     />
                                 </Card>
                             </Col>

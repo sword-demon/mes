@@ -130,8 +130,10 @@ function IssueModal({ requisition, onClose }: { requisition: MaterialRequisition
             })),
         }),
         onSuccess: async (result) => {
-            await client.invalidateQueries({ queryKey: ['material.requisitions'] });
-            await client.invalidateQueries({ queryKey: ['inventory'] });
+            await Promise.all([
+                client.invalidateQueries({ queryKey: ['material.requisitions'] }),
+                client.invalidateQueries({ queryKey: ['inventory'] }),
+            ]);
             const warned = result.items.some((item) => item.over_requirement);
             message.success(warned ? '已发料，累计领料超过 BOM 需求' : '已发料');
             onClose();
