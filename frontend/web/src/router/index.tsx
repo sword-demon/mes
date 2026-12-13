@@ -1,50 +1,53 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import { Spin } from 'antd';
 import { createBrowserRouter, Navigate, useLocation } from 'react-router';
-import Dashboard from '@/pages/dashboard';
 import Forbidden from '@/pages/forbidden';
 import AdminLayout from '@/layouts/admin-layout';
-import Employees from '@/pages/basic-data/employees';
-import Factories from '@/pages/basic-data/factories';
-import Materials from '@/pages/basic-data/materials';
-import MaterialInbound from '@/pages/material/inbound';
-import MaterialInventory from '@/pages/material/inventory';
-import MaterialInventoryAlerts from '@/pages/material/inventory-alerts';
-import MaterialOutbound from '@/pages/material/outbound';
-import MaterialRequisitions from '@/pages/material/requisitions';
-import MaterialReturns from '@/pages/material/returns';
-import EquipmentLedger from '@/pages/equipment/ledger';
-import EquipmentMonitor from '@/pages/equipment/monitor';
-import EquipmentHistory from '@/pages/equipment/history';
-import EquipmentAlarms from '@/pages/equipment/alarms';
-import ProductionLines from '@/pages/basic-data/production-lines';
-import Products from '@/pages/basic-data/products';
-import Teams from '@/pages/basic-data/teams';
-import Workshops from '@/pages/basic-data/workshops';
 import Login from '@/pages/login';
 import Placeholder from '@/pages/placeholder';
-import ProductionExceptions from '@/pages/execution/exceptions';
-import ProcessFlows from '@/pages/execution/flows';
-import ProductSns from '@/pages/execution/sn';
-import ProcessRoutes from '@/pages/process/routes';
-import Boms from '@/pages/basic-data/boms';
-import Processes from '@/pages/basic-data/processes';
-import ProductionOrders from '@/pages/production/orders';
-import ProductionDispatches from '@/pages/production/dispatch';
-import ProductionReports from '@/pages/production/reports';
-import ProductionTasks from '@/pages/production/tasks';
-import Users from '@/pages/system/users';
-import OperationLogs from '@/pages/system/logs';
-import Roles from '@/pages/system/roles';
-import Menus from '@/pages/system/menus';
-import Departments from '@/pages/system/departments';
-import QualityStandards from '@/pages/quality/standards';
-import QualityRecords from '@/pages/quality/records';
-import QualityTasks from '@/pages/quality/tasks';
-import QualityDefects from '@/pages/quality/defects';
-import BackwardTrace from '@/pages/traceability/backward';
-import ForwardTrace from '@/pages/traceability/forward';
 import { useAuthStore } from '@/stores/auth';
 import { findMenu, firstMenuPath } from '@/utils/permission';
+
+const Dashboard = lazy(() => import('@/pages/dashboard'));
+const Employees = lazy(() => import('@/pages/basic-data/employees'));
+const Factories = lazy(() => import('@/pages/basic-data/factories'));
+const Materials = lazy(() => import('@/pages/basic-data/materials'));
+const MaterialInbound = lazy(() => import('@/pages/material/inbound'));
+const MaterialInventory = lazy(() => import('@/pages/material/inventory'));
+const MaterialInventoryAlerts = lazy(() => import('@/pages/material/inventory-alerts'));
+const MaterialOutbound = lazy(() => import('@/pages/material/outbound'));
+const MaterialRequisitions = lazy(() => import('@/pages/material/requisitions'));
+const MaterialReturns = lazy(() => import('@/pages/material/returns'));
+const EquipmentLedger = lazy(() => import('@/pages/equipment/ledger'));
+const EquipmentMonitor = lazy(() => import('@/pages/equipment/monitor'));
+const EquipmentHistory = lazy(() => import('@/pages/equipment/history'));
+const EquipmentAlarms = lazy(() => import('@/pages/equipment/alarms'));
+const ProductionLines = lazy(() => import('@/pages/basic-data/production-lines'));
+const Products = lazy(() => import('@/pages/basic-data/products'));
+const Teams = lazy(() => import('@/pages/basic-data/teams'));
+const Workshops = lazy(() => import('@/pages/basic-data/workshops'));
+const ProductionExceptions = lazy(() => import('@/pages/execution/exceptions'));
+const ProcessFlows = lazy(() => import('@/pages/execution/flows'));
+const ProductSns = lazy(() => import('@/pages/execution/sn'));
+const ProcessRoutes = lazy(() => import('@/pages/process/routes'));
+const Boms = lazy(() => import('@/pages/basic-data/boms'));
+const Processes = lazy(() => import('@/pages/basic-data/processes'));
+const ProductionOrders = lazy(() => import('@/pages/production/orders'));
+const ProductionDispatches = lazy(() => import('@/pages/production/dispatch'));
+const ProductionReports = lazy(() => import('@/pages/production/reports'));
+const ProductionTasks = lazy(() => import('@/pages/production/tasks'));
+const Users = lazy(() => import('@/pages/system/users'));
+const OperationLogs = lazy(() => import('@/pages/system/logs'));
+const Roles = lazy(() => import('@/pages/system/roles'));
+const Menus = lazy(() => import('@/pages/system/menus'));
+const Departments = lazy(() => import('@/pages/system/departments'));
+const QualityStandards = lazy(() => import('@/pages/quality/standards'));
+const QualityRecords = lazy(() => import('@/pages/quality/records'));
+const QualityTasks = lazy(() => import('@/pages/quality/tasks'));
+const QualityDefects = lazy(() => import('@/pages/quality/defects'));
+const BackwardTrace = lazy(() => import('@/pages/traceability/backward'));
+const ForwardTrace = lazy(() => import('@/pages/traceability/forward'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
     const token = useAuthStore((state) => state.token);
@@ -55,7 +58,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 /**
  * Pages already implemented; every other menu path renders a placeholder.
  */
-const pages: Record<string, () => ReactNode> = {
+const pages: Record<string, ComponentType> = {
     '/dashboard/overview': () => <Dashboard />,
     '/dashboard/trend': () => <Dashboard view="trend" />,
     '/dashboard/quality': () => <Dashboard view="quality" />,
@@ -122,7 +125,11 @@ function MenuPage() {
 
     const Page = pages[pathname];
 
-    return Page ? <Page /> : <Placeholder title={menu.name} />;
+    return (
+        <Suspense key={pathname} fallback={<Spin className="mt-24 block" aria-label="页面加载中" />}>
+            {Page ? <Page /> : <Placeholder title={menu.name} />}
+        </Suspense>
+    );
 }
 
 function HomeRedirect() {
