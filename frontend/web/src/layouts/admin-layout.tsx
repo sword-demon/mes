@@ -84,11 +84,9 @@ export default function AdminLayout() {
         navigate('/login', { replace: true });
     }
 
-    // antd ships an unlayered `.ant-layout { min-height: 0 }`, which outranks
-    // Tailwind's utilities layer, so the viewport height is set inline.
     return (
-        <Layout style={{ minHeight: '100vh' }}>
-            <Sider theme="dark" width={208}>
+        <Layout className="admin-layout">
+            <Sider className="admin-sidebar" theme="dark" width={208}>
                 <div className="px-4 py-5 text-lg font-semibold text-white">
                     MES 管理系统
                 </div>
@@ -104,14 +102,14 @@ export default function AdminLayout() {
                     onClick={({ key }) => navigate(key)}
                 />
             </Sider>
-            <Layout>
-                <Header className="flex items-center justify-end bg-white! px-6">
+            <Layout className="admin-main">
+                <Header className="admin-header flex items-center justify-end bg-white! px-6">
                     <Space>
                         <Typography.Text>{user?.name ?? '加载中'}</Typography.Text>
                         <Button onClick={handleLogout}>退出登录</Button>
                     </Space>
                 </Header>
-                <Content className="m-6 rounded-lg bg-white p-6">
+                <Content className="admin-content m-6 rounded-lg bg-white p-6">
                     {user ? (
                         <Outlet />
                     ) : isError ? (

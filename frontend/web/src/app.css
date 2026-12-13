@@ -1,7 +1,54 @@
 @import 'tailwindcss';
 @import 'antd/dist/reset.css';
 
+.admin-layout.ant-layout {
+    height: 100dvh;
+    overflow: hidden;
+}
+
+.admin-sidebar .ant-layout-sider-children {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+}
+
+.admin-sidebar .ant-layout-sider-children > div {
+    flex-shrink: 0;
+}
+
+.admin-sidebar .ant-menu {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.admin-main.ant-layout {
+    min-width: 0;
+    min-height: 0;
+}
+
+.admin-header.ant-layout-header {
+    flex-shrink: 0;
+}
+
+.admin-content.ant-layout-content {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
 @media print {
+    .admin-layout.ant-layout {
+        height: auto;
+        overflow: visible;
+    }
+
+    .admin-content.ant-layout-content {
+        overflow: visible;
+    }
+
     body * {
         visibility: hidden;
     }
