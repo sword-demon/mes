@@ -9,6 +9,9 @@ import json
 import os
 import random
 import signal
+import math
+from collections import OrderedDict
+from queue import Queue, Empty, Full
 import time
 from datetime import datetime, timezone
 
@@ -66,6 +69,7 @@ ALARM_METRICS = {
 LEVEL_RANKS = {"info": 1, "warning": 2, "critical": 3}
 
 stop = False
+commands = Queue(maxsize=100)
 
 
 def detect_alarm(payload, current):
@@ -127,6 +131,66 @@ def publish(client, destination, payload):
         raise RuntimeError("MQTT acknowledgement timed out")
 
 
+def receive_command(client, userdata, message):
+    if message.retain or len(message.payload) > 4096:
+        return
+    parts = message.topic.split("/")
+    if len(parts) != 4 or parts[:2] != ["mes", FACTORY] or parts[2] not in DEVICES or parts[3] != "command":
+        return
+    try:
+        payload = json.loads(message.payload)
+        if not isinstance(payload, dict) or payload.get("device_code") != parts[2]:
+            return
+        commands.put_nowait(payload)
+    except (ValueError, UnicodeDecodeError, Full):
+        return
+
+
+def apply_command(command, states, settings, held_until, results):
+    device = command.get("device_code")
+    request_id = command.get("request_id")
+    if device not in states or not isinstance(request_id, str) or len(request_id) > 64:
+        return None
+    key = (device, request_id)
+    if key in results:
+        return results[key]
+    result = {"request_id": request_id, "device_code": device, "status": "failed", "message": "不支持的模拟器指令"}
+    try:
+        expiry = datetime.fromisoformat(command["expires_at"].replace("Z", "+00:00"))
+        if expiry <= datetime.now(timezone.utc):
+            result["message"] = "指令已过期，未执行"
+        elif command.get("action") in ("restart", "recover", "fault", "adjust"):
+            action = command["action"]
+            if action == "adjust":
+                params = command.get("parameters")
+                limits = {"temperature": (20, 70), "speed": (0, 1500), "pressure": (0, 0.9)}
+                if not isinstance(params, dict) or set(params) != set(limits) or any(
+                    isinstance(params[k], bool) or not isinstance(params[k], (int, float))
+                    or not math.isfinite(params[k]) or not low <= params[k] <= high
+                    for k, (low, high) in limits.items()
+                ) or int(params["speed"]) != params["speed"]:
+                    raise ValueError("invalid parameters")
+                settings[device] = dict(params)
+                states[device] = RUNNING
+                result["message"] = "模拟运行参数已应用"
+            elif action == "fault":
+                states[device] = FAULT
+                settings.pop(device, None)
+                result["message"] = "模拟故障已注入，可执行故障恢复验证"
+            else:
+                states[device] = STANDBY if action == "restart" else RUNNING
+                settings[device] = {"temperature": 35.0, "speed": 800, "pressure": 0.4}
+                result["message"] = "模拟设备已重启至待机，累计产量保留" if action == "restart" else "模拟故障已恢复，运行参数已重置为正常值"
+            held_until[device] = time.monotonic() + 60
+            result["status"] = "succeeded"
+    except (KeyError, ValueError, TypeError, OverflowError):
+        result["message"] = "指令格式或参数无效，未执行"
+    results[key] = result
+    if len(results) > 1000:
+        results.popitem(last=False)
+    return result
+
+
 def main():
     if not DEVICES:
         raise SystemExit("MQTT_DEVICES is empty")
@@ -148,7 +212,10 @@ def main():
             raise RuntimeError("MQTT connection rejected")
 
         connected = True
+        for device in DEVICES:
+            client.subscribe(topic(device, "command"), qos=1)
 
+    client.on_message = receive_command
     client.on_connect = on_connect
     client.connect(HOST, PORT, keepalive=30)
     deadline = time.monotonic() + 5
@@ -175,6 +242,9 @@ def main():
 
 def simulate(client):
     states = {device: RUNNING for device in DEVICES}
+    settings = {}
+    held_until = {}
+    results = OrderedDict()
     output = {device: 0 for device in DEVICES}
     runtime = {device: 0.0 for device in DEVICES}
     sampled_at = {device: time.monotonic() for device in DEVICES}
@@ -198,6 +268,15 @@ def simulate(client):
         )
 
     while not stop:
+        acknowledgements = []
+        while True:
+            try:
+                command = commands.get_nowait()
+            except Empty:
+                break
+            result = apply_command(command, states, settings, held_until, results)
+            if result is not None:
+                acknowledgements.append(result)
         for device in DEVICES:
             previous = states[device]
             sampled_now = time.monotonic()
@@ -206,7 +285,7 @@ def simulate(client):
                 runtime[device] += sampled_now - sampled_at[device]
 
             sampled_at[device] = sampled_now
-            current = pick_state(previous)
+            current = previous if time.monotonic() < held_until.get(device, 0) else pick_state(previous)
             states[device] = current
 
             timestamp = now()
@@ -215,6 +294,11 @@ def simulate(client):
             temperature = round(random.uniform(*TEMPERATURE_RANGE), 1) if running else round(random.uniform(20.0, 40.0), 1)
             speed = random.randint(*SPEED_RANGE) if running else 0
             pressure = round(random.uniform(*PRESSURE_RANGE), 2) if running else 0.0
+
+            if running and device in settings and time.monotonic() < held_until.get(device, 0):
+                temperature = settings[device]["temperature"]
+                speed = int(settings[device]["speed"])
+                pressure = settings[device]["pressure"]
 
             if running:
                 output[device] += random.randint(1, 5)
@@ -260,6 +344,9 @@ def simulate(client):
                     ),
                 )
 
+        # Publish the resulting telemetry before acknowledging the command.
+        for result in acknowledgements:
+            publish(client, topic(result["device_code"], "command-result"), json.dumps(result, ensure_ascii=False))
         time.sleep(INTERVAL)
 
 

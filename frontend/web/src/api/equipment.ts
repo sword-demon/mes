@@ -230,3 +230,32 @@ export function processEquipmentAlarm(id: number, handlingNote: string) {
 export function closeEquipmentAlarm(id: number, handlingNote?: string) {
     return api.post<EquipmentAlarm>(`/equipments/alarms/${id}/close`, { handling_note: handlingNote });
 }
+
+export type SimulatorAction = 'restart' | 'adjust' | 'recover' | 'fault';
+export type EquipmentCommand = {
+    id: number;
+    request_id: string;
+    action: SimulatorAction;
+    parameters: { temperature: number; speed: number; pressure: number } | null;
+    reason: string;
+    status: 'pending' | 'succeeded' | 'failed' | 'timeout';
+    result_message: string | null;
+    requested_by_id: number;
+    created_at: string;
+    completed_at: string | null;
+};
+export type EquipmentDiagnostics = {
+    equipment: MonitorEquipment;
+    alarms: EquipmentAlarm[];
+    commands: EquipmentCommand[];
+    control_supported: boolean;
+};
+export function getEquipmentDiagnostics(id: number) {
+    return api.get<EquipmentDiagnostics>(`/equipments/${id}/diagnostics`);
+}
+export function sendSimulatorCommand(id: number, payload: {
+    request_id: string; action: SimulatorAction; reason: string;
+    parameters?: { temperature: number; speed: number; pressure: number };
+}) {
+    return api.post<EquipmentCommand>(`/equipments/${id}/commands`, payload);
+}

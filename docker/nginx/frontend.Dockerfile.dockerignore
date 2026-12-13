@@ -1,0 +1,13 @@
+**
+!frontend/
+!frontend/web/
+!frontend/web/**
+!frontend/mobile/
+!frontend/mobile/**
+!docker/
+!docker/nginx/
+!docker/nginx/frontend.conf.template
+**/node_modules
+**/dist
+**/.env*
+**/*.test.*

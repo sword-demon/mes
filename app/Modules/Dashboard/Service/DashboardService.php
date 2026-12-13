@@ -89,27 +89,30 @@ class DashboardService
     public function productionTrend(): array
     {
         [$start, $end] = $this->recentDaysRange();
-        $timezone = BusinessDay::timezone();
+        $days = [];
+        $expressions = [];
+        $bindings = [];
 
-        $totals = [];
+        foreach (['day_0', 'day_1', 'day_2', 'day_3', 'day_4', 'day_5', 'day_6'] as $offset => $column) {
+            $key = $start->addDays($offset)->toDateString();
+            $days[$column] = $key;
+            $expressions[] = "COALESCE(SUM(CASE WHEN reported_at >= ? AND reported_at < ? THEN quantity ELSE 0 END), 0) AS {$column}";
+            $bindings[] = BusinessDay::startUtc($key);
+            $bindings[] = BusinessDay::endUtc($key);
+        }
 
-        // shortcut: a bounded 7-day range is aggregated in PHP; move to a SQL rollup if daily volume grows.
-        ProductionReport::query()
+        $totals = ProductionReport::query()
             ->effective()
             ->inDataScope($this->dataScope->scope())
             ->where('reported_at', '>=', $start->utc())
             ->where('reported_at', '<', $end->addDay()->utc())
-            ->get(['reported_at', 'quantity'])
-            ->each(function (ProductionReport $report) use (&$totals, $timezone): void {
-                $date = $report->reported_at->copy()->setTimezone($timezone)->toDateString();
-                $totals[$date] = ($totals[$date] ?? 0) + (float) $report->quantity;
-            });
+            ->selectRaw(implode(', ', $expressions), $bindings)
+            ->toBase()
+            ->first();
 
         $items = [];
-
-        for ($date = $start; $date->lte($end); $date = $date->addDay()) {
-            $key = $date->toDateString();
-            $items[] = ['date' => $key, 'quantity' => $this->decimal($totals[$key] ?? 0)];
+        foreach ($days as $column => $date) {
+            $items[] = ['date' => $date, 'quantity' => $this->decimal($totals->{$column} ?? 0)];
         }
 
         return ['days' => self::TREND_DAYS, 'items' => $items];

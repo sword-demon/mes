@@ -3,7 +3,7 @@ import { App as AntdApp } from 'antd';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import EquipmentMonitor from './index';
 import { http } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
@@ -68,7 +68,9 @@ async function render(permissions: string[]) {
                   status_counts: { running: 1, idle: 0, fault: 0, repair: 0, offline: 0 },
                   max_history_seconds: 31 * 24 * 60 * 60,
               }
-            : { items: [] };
+            : config.url === '/equipments/1/diagnostics' ? {
+                equipment, alarms: [], commands: [], control_supported: true,
+            } : { items: [] };
 
         return { config, status: 200, statusText: 'OK', headers: {}, data: { code: 200, data } };
     };
@@ -111,4 +113,34 @@ it('warns and loads nothing without the monitoring permission', async () => {
 
     expect(document.body.textContent).toContain('没有设备监控权限');
     expect(requests).toHaveLength(0);
+});
+
+it('only loads diagnostics when opened and hides controls without the dedicated permission', async () => {
+    await render(['equipment.monitor.index']);
+    expect(requests).not.toContain('/equipments/1/diagnostics');
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent === '问题诊断与控制');
+    await act(async () => {
+        button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => { await import('./diagnostics-drawer'); });
+    await act(async () => {
+        await vi.waitFor(() => expect(requests).toContain('/equipments/1/diagnostics'));
+        await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    expect(document.body.textContent).toContain('没有模拟器控制权限');
+    expect(document.body.textContent).toContain('恢复验证');
+    expect(document.body.textContent).toContain('暂无未关闭告警');
+});
+
+it('offers simulator actions only to users with the control permission', async () => {
+    await render(['equipment.monitor.index', 'equipment.simulator.control']);
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent === '问题诊断与控制');
+    await act(async () => { button?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await act(async () => { await import('./diagnostics-drawer'); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    const control = [...document.querySelectorAll('button')].find((item) => item.textContent?.replace(/\s/g, '') === '操作模拟器');
+    expect(control).toBeDefined();
+    await act(async () => { control?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(document.body.textContent).toContain('操作原因');
+    expect(requests.filter((url) => url.endsWith('/commands'))).toHaveLength(0);
 });
