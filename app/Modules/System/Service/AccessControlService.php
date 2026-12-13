@@ -24,7 +24,8 @@ class AccessControlService
      */
     public function permissionCodes(User $user): array
     {
-        $roles = $user->activeRoles()->get();
+        $user->loadMissing('activeRoles');
+        $roles = $user->activeRoles;
 
         if ($roles->contains('code', Role::SUPER_ADMIN)) {
             return Permission::query()->orderBy('code')->pluck('code')->all();
@@ -34,11 +35,9 @@ class AccessControlService
             return [];
         }
 
-        return Permission::query()
-            ->whereHas('roles', fn ($query) => $query->whereKey($roles->modelKeys())->where('status', true))
-            ->orderBy('code')
-            ->pluck('code')
-            ->all();
+        $user->loadMissing('activeRoles.permissions');
+
+        return collect($this->grantedCodes($user))->sort()->values()->all();
     }
 
     public function allows(User $user, string $permissionCode): bool
@@ -52,11 +51,9 @@ class AccessControlService
 
     public function isSuperAdmin(User $user): bool
     {
-        if ($user->relationLoaded('activeRoles')) {
-            return $user->activeRoles->contains('code', Role::SUPER_ADMIN);
-        }
+        $user->loadMissing('activeRoles');
 
-        return $user->activeRoles()->where('code', Role::SUPER_ADMIN)->exists();
+        return $user->activeRoles->contains('code', Role::SUPER_ADMIN);
     }
 
     /**
@@ -214,14 +211,13 @@ class AccessControlService
     public function menuTree(User $user, ?array $granted = null): array
     {
         $granted ??= $this->permissionCodes($user);
-        $permissions = Permission::query()->pluck('code', 'id');
-
         $menus = Menu::query()->orderBy('sort')->orderBy('id')->get();
 
         if ($this->isSuperAdmin($user)) {
             return Menu::toTree($menus);
         }
 
+        $permissions = Permission::query()->pluck('code', 'id');
         $visible = $menus->filter(fn (Menu $menu) => $this->isReachable($menu, $menus, $permissions, $granted));
 
         return Menu::toTree($visible);

@@ -47,7 +47,6 @@ class RoleService
     {
         return Role::query()
             ->with('permissions')
-            ->withCount('users')
             ->orderBy('id')
             ->paginate(50);
     }
