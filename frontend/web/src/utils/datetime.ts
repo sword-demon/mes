@@ -1,9 +1,11 @@
 import dayjs, { type ConfigType, type Dayjs } from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
+dayjs.locale('zh-cn');
 
 /** 与后端 APP_BUSINESS_TIMEZONE 保持一致的业务时区。 */
 export const BUSINESS_TIMEZONE = import.meta.env.VITE_BUSINESS_TIMEZONE ?? 'Asia/Shanghai';
