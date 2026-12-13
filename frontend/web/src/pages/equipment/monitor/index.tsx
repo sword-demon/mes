@@ -1,6 +1,8 @@
+import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
     Alert,
+    Button,
     Card,
     Col,
     Descriptions,
@@ -19,6 +21,8 @@ import { useAuthStore } from '@/stores/auth';
 import { ApiRequestError } from '@/utils/api-error';
 import { can } from '@/utils/permission';
 import { formatMetric, formatRuntime } from '../metrics';
+
+const DiagnosticsDrawer = lazy(() => import('./diagnostics-drawer'));
 
 const statusColor = Object.fromEntries(
     EQUIPMENT_STATUSES.map(({ value, color }) => [value, color]),
@@ -43,10 +47,11 @@ function MetricDescriptions({ latest }: { latest: EquipmentMetric | null }) {
     );
 }
 
-function EquipmentCard({ equipment }: { equipment: MonitorEquipment }) {
+function EquipmentCard({ equipment, onDiagnose }: { equipment: MonitorEquipment; onDiagnose: (id: number) => void }) {
     return (
         <Card
             className="h-full"
+            actions={[<Button type="link" onClick={() => onDiagnose(equipment.id)}>问题诊断与控制</Button>]}
             title={<Space><span>{equipment.code}</span><span>{equipment.name}</span></Space>}
             extra={<Tag color={statusColor[equipment.status]}>{equipment.status_label}</Tag>}
         >
@@ -61,6 +66,7 @@ function EquipmentCard({ equipment }: { equipment: MonitorEquipment }) {
 }
 
 export default function EquipmentMonitor() {
+    const [selectedId, setSelectedId] = useState<number | null>(null);
     const user = useAuthStore((state) => state.user);
     const canMonitor = can(user, 'equipment.monitor.index');
     const monitor = useQuery({
@@ -106,12 +112,17 @@ export default function EquipmentMonitor() {
                     <Row gutter={[12, 12]}>
                         {equipments.map((equipment) => (
                             <Col xs={24} lg={12} xxl={8} key={equipment.id}>
-                                <EquipmentCard equipment={equipment} />
+                                <EquipmentCard equipment={equipment} onDiagnose={setSelectedId} />
                             </Col>
                         ))}
                     </Row>
                 )}
             </Spin>
+            {selectedId !== null ? (
+                <Suspense fallback={<Spin />}>
+                    <DiagnosticsDrawer equipmentId={selectedId} onClose={() => setSelectedId(null)} />
+                </Suspense>
+            ) : null}
         </Space>
     );
 }

@@ -223,3 +223,53 @@ class SimulatorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ControlTest(unittest.TestCase):
+    def apply(self, action, parameters=None, **overrides):
+        states = {"SIM": simulator.FAULT}
+        settings = {}
+        held = {}
+        command = {
+            "request_id": "command-1", "device_code": "SIM", "action": action,
+            "expires_at": "9999-01-01T00:00:00Z", "parameters": parameters or {},
+            **overrides,
+        }
+        result = simulator.apply_command(command, states, settings, held, simulator.OrderedDict())
+        return result, states, settings
+
+    def test_recovery_applies_normal_parameters(self):
+        result, states, settings = self.apply("recover")
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(states["SIM"], simulator.RUNNING)
+        self.assertEqual(settings["SIM"], {"temperature": 35, "speed": 800, "pressure": 0.4})
+
+    def test_restart_enters_standby_and_fault_injection_is_visible(self):
+        self.assertEqual(self.apply("restart")[1]["SIM"], simulator.STANDBY)
+        self.assertEqual(self.apply("fault")[1]["SIM"], simulator.FAULT)
+
+    def test_valid_adjustment_is_applied(self):
+        params = {"temperature": 60, "speed": 1200, "pressure": 0.7}
+        result, states, settings = self.apply("adjust", params)
+        self.assertEqual(result["status"], "succeeded")
+        self.assertEqual(settings["SIM"], params)
+
+    def test_invalid_expired_and_unknown_commands_do_not_change_state(self):
+        for action, params, overrides in [
+            ("adjust", {"temperature": 100, "speed": 1, "pressure": 0.5}, {}),
+            ("adjust", {"temperature": True, "speed": 1, "pressure": 0.5}, {}),
+            ("adjust", {"temperature": 30, "speed": 1.5, "pressure": 0.5}, {}),
+            ("recover", {}, {"expires_at": "2000-01-01T00:00:00Z"}),
+            ("unknown", {}, {}),
+        ]:
+            result, states, settings = self.apply(action, params, **overrides)
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(states["SIM"], simulator.FAULT)
+            self.assertEqual(settings, {})
+
+    def test_duplicate_command_is_not_executed_again(self):
+        states, settings, held, results = {"SIM": simulator.FAULT}, {}, {}, simulator.OrderedDict()
+        command = {"request_id": "same", "device_code": "SIM", "action": "recover", "expires_at": "9999-01-01T00:00:00Z"}
+        first = simulator.apply_command(command, states, settings, held, results)
+        states["SIM"] = simulator.FAULT
+        self.assertEqual(simulator.apply_command(command, states, settings, held, results), first)
+        self.assertEqual(states["SIM"], simulator.FAULT)
