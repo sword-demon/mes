@@ -17,6 +17,8 @@ import type { ComponentType } from 'react';
 import { useMemo } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { logout } from '@/api/auth';
+import HeaderControls from '@/components/header-controls';
+import { theme } from 'antd';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useAuthStore } from '@/stores/auth';
 import type { MenuNode } from '@/types/api';
@@ -65,6 +67,7 @@ function menuItems(nodes: MenuNode[]): MenuItem[] {
 }
 
 export default function AdminLayout() {
+    const { token: colors } = theme.useToken();
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const queryClient = useQueryClient();
@@ -103,13 +106,14 @@ export default function AdminLayout() {
                 />
             </Sider>
             <Layout className="admin-main">
-                <Header className="admin-header flex items-center justify-end bg-white! px-6">
+                <Header className="admin-header flex items-center justify-end px-6" style={{ background: colors.colorBgContainer }}>
                     <Space>
+                        <HeaderControls />
                         <Typography.Text>{user?.name ?? '加载中'}</Typography.Text>
                         <Button onClick={handleLogout}>退出登录</Button>
                     </Space>
                 </Header>
-                <Content className="admin-content m-6 rounded-lg bg-white p-6">
+                <Content className="admin-content m-6 rounded-lg p-6" style={{ background: colors.colorBgContainer }}>
                     {user ? (
                         <Outlet />
                     ) : isError ? (

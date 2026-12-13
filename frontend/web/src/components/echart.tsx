@@ -9,6 +9,7 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 import { useEffect, useRef } from 'react';
+import { useTheme } from './theme-provider';
 
 echarts.use([
     BarChart,
@@ -23,6 +24,7 @@ echarts.use([
 ]);
 
 export default function EChart({ option, className }: { option: EChartsOption; className?: string }) {
+    const { mode } = useTheme();
     const container = useRef<HTMLDivElement>(null);
     const chart = useRef<ReturnType<typeof echarts.init> | null>(null);
 
@@ -31,7 +33,7 @@ export default function EChart({ option, className }: { option: EChartsOption; c
             return;
         }
 
-        chart.current = echarts.init(container.current);
+        chart.current = echarts.init(container.current, mode === 'dark' ? 'dark' : undefined);
         const observer = new ResizeObserver(() => chart.current?.resize());
         observer.observe(container.current);
 
@@ -40,11 +42,11 @@ export default function EChart({ option, className }: { option: EChartsOption; c
             chart.current?.dispose();
             chart.current = null;
         };
-    }, []);
+    }, [mode]);
 
     useEffect(() => {
-        chart.current?.setOption(option, true);
-    }, [option]);
+        chart.current?.setOption({ ...option, backgroundColor: 'transparent' }, true);
+    }, [option, mode]);
 
     return <div ref={container} className={className} />;
 }
