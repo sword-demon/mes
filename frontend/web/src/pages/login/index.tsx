@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Form, Input, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, Typography, theme } from 'antd';
 import { Navigate, useNavigate } from 'react-router';
 import { login, loginErrorMessage } from '@/api/auth';
 import { useAuthStore } from '@/stores/auth';
 import type { LoginPayload } from '@/types/api';
 
 export default function Login() {
+    const { token: colors } = theme.useToken();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const token = useAuthStore((state) => state.token);
@@ -34,7 +35,7 @@ export default function Login() {
     const errorMessage = error ? loginErrorMessage(error) : undefined;
 
     return (
-        <main className="flex min-h-screen items-center justify-center bg-neutral-100">
+        <main className="flex min-h-screen items-center justify-center" style={{ background: colors.colorBgLayout }}>
             <Card className="w-96">
                 <Typography.Title level={3} className="text-center!">
                     MES 管理系统
