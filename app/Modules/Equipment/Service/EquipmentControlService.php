@@ -48,9 +48,10 @@ class EquipmentControlService
             if (! $locked->enabled) {
                 throw new ApiException('停用设备不能执行控制操作', 422);
             }
-            EquipmentCommand::query()->where('equipment_id', $locked->id)->where('status', 'pending')
-                ->where('expires_at', '<=', now())->update(['status' => 'timeout', 'result_message' => '指令超时，执行结果未知']);
-            if (EquipmentCommand::query()->where('equipment_id', $locked->id)->where('status', 'pending')->exists()) {
+            $pendingCommand = EquipmentCommand::query()->where('equipment_id', $locked->id)->where('status', 'pending');
+            $expiredCount = (clone $pendingCommand)->where('expires_at', '<=', now())
+                ->update(['status' => 'timeout', 'result_message' => '指令超时，执行结果未知']);
+            if ($expiredCount < 1 && $pendingCommand->exists()) {
                 throw new ApiException('该设备有执行中的指令，请稍后重试', 409);
             }
             $command = EquipmentCommand::query()->create([
