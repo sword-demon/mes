@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 #[Signature('mes:create-admin {--name=系统管理员 : 管理员姓名} {--email= : 管理员邮箱} {--password= : 初始密码；留空则自动生成}')]
 #[Description('初始化 RBAC 元数据并创建超级管理员账号')]
@@ -81,7 +82,8 @@ class CreateAdmin extends Command
         $this->info("超级管理员已创建：{$email}");
 
         if ($generated) {
-            $this->line("初始密码：{$password}");
+            $display = OutputFormatter::escape($password);
+            $this->line('初始密码：'.$display);
             $this->warn('请登录后立即修改密码。');
         }
 
