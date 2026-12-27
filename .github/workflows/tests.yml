@@ -49,5 +49,13 @@ jobs:
         run: npm ci
         working-directory: frontend/web
 
+      - name: Start EMQX and device simulator
+        env:
+          MQTT_INTERVAL: '1'
+        run: docker compose -f docker/docker-compose.yml up --build --wait --wait-timeout 120 simulator
+
       - name: Run CI Checks
+        env:
+          MQTT_PROTOCOL_TESTS: '1'
+          MES_SIMULATOR_INTEGRATION: '1'
         run: composer ci:check
