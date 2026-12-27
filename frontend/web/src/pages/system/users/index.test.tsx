@@ -53,9 +53,13 @@ describe('用户管理页', () => {
         requested = [];
         http.defaults.adapter = async (config) => {
             requested.push(config.url ?? '');
-            const data = config.url?.includes('/system/roles')
-                ? { items: [], meta: { current_page: 1, per_page: 15, total: 0, last_page: 1 } }
-                : { items: [userFixture()], meta: { current_page: 1, per_page: 15, total: 1, last_page: 1 } };
+            const items = config.url?.includes('/system/users')
+                ? [
+                      userFixture({ phone: '13800000001', status: false }),
+                      userFixture({ id: 3, name: '质检员', username: 'quality', email: 'quality@mes.test' }),
+                  ]
+                : [];
+            const data = { items, meta: { current_page: 1, per_page: 15, total: items.length, last_page: 1 } };
 
             return {
                 data: { code: 200, message: 'success', data, timestamp: 0 },
@@ -70,6 +74,50 @@ describe('用户管理页', () => {
     afterEach(() => {
         act(() => root?.unmount());
         document.body.innerHTML = '';
+    });
+
+    it('切换用户和新增时丢弃上一次编辑的表单值', async () => {
+        useAuthStore.setState({
+            token: 'token',
+            user: currentUserFixture({
+                permissions: ['button.system.users.update', 'button.system.users.create'],
+            }),
+        });
+        const container = await renderUsers();
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        const edit = container.querySelectorAll<HTMLButtonElement>('button.ant-btn-link');
+        const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+        const close = () => document.querySelector<HTMLButtonElement>('.ant-modal-close')!.click();
+
+        await act(async () => edit[0].click());
+        expect(field('phone').value).toBe('13800000001');
+        await act(async () => close());
+        await act(async () => edit[1].click());
+        expect(field('name').value).toBe('质检员');
+        expect(field('email').value).toBe('quality@mes.test');
+        expect(field('phone').value).toBe('');
+        expect(field('status').getAttribute('aria-checked')).toBe('true');
+
+        await act(async () => field('status').click());
+        expect(field('status').getAttribute('aria-checked')).toBe('false');
+        await act(async () => close());
+        await act(async () => edit[1].click());
+        expect(field('status').getAttribute('aria-checked')).toBe('true');
+
+        await act(async () => close());
+        await act(async () => container.querySelector<HTMLButtonElement>('button.ant-btn-primary')!.click());
+        expect(field('name').value).toBe('');
+        expect(field('email').value).toBe('');
+
+        await act(async () => close());
+        await act(async () => edit[1].click());
+        await act(async () => {
+            document.querySelector<HTMLButtonElement>('.ant-modal-footer button[type="submit"]')!.click();
+        });
+        expect(requested).toContain('/system/users/3');
+        expect(requested).not.toContain('/system/users/2');
     });
 
     it('hides the role field when the user cannot assign roles', async () => {

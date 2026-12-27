@@ -39,7 +39,6 @@ export default function Users() {
     const [page, setPage] = useState(1);
     const [editing, setEditing] = useState<Editing>(null);
     const [resetting, setResetting] = useState<User | null>(null);
-    const [form] = Form.useForm<UserPayload>();
     const [passwordForm] = Form.useForm<{ password: string }>();
 
     const users = useQuery({
@@ -197,15 +196,15 @@ export default function Users() {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.user.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增用户' : '编辑用户'}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'user-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.user.id}
-                    form={form}
+                <Form<UserPayload>
+                    id="user-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}
