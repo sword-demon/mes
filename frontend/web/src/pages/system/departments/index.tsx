@@ -43,7 +43,6 @@ export default function Departments() {
     const queryClient = useQueryClient();
     const [editing, setEditing] = useState<Editing>(null);
     const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
-    const [form] = Form.useForm<DepartmentPayload>();
 
     const departments = useQuery({
         queryKey: ['system', 'departments'],
@@ -164,15 +163,15 @@ export default function Departments() {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.department.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增部门' : '编辑部门'}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'department-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.department.id}
-                    form={form}
+                <Form<DepartmentPayload>
+                    id="department-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}

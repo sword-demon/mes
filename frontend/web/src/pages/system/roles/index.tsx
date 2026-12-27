@@ -35,7 +35,6 @@ export default function Roles() {
     const queryClient = useQueryClient();
     const [page, setPage] = useState(1);
     const [editing, setEditing] = useState<Editing>(null);
-    const [form] = Form.useForm<RolePayload>();
 
     const roles = useQuery({
         queryKey: ['system', 'roles', page],
@@ -176,15 +175,15 @@ export default function Roles() {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.role.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增角色' : '编辑角色'}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'role-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.role.id}
-                    form={form}
+                <Form<RolePayload>
+                    id="role-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}

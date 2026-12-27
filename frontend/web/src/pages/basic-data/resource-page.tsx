@@ -15,7 +15,7 @@ import {
     Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import Can from '@/components/can';
 import type { BasicDataParams } from '@/api/basic-data';
@@ -80,11 +80,11 @@ export default function ResourcePage<T extends Entity, P extends object>({
 }: Props<T, P>) {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
+    const formId = useId();
     const [keyword, setKeyword] = useState('');
     const [page, setPage] = useState(1);
     const [filterValues, setFilterValues] = useState<Record<string, number | string | undefined>>({});
     const [editing, setEditing] = useState<{ mode: 'create' } | { mode: 'edit'; record: T } | null>(null);
-    const [form] = Form.useForm();
 
     const query = useQuery({
         queryKey: [resource, page, keyword, filterValues],
@@ -262,15 +262,15 @@ export default function ResourcePage<T extends Entity, P extends object>({
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.record.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? `新增${title}` : `编辑${title}`}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: formId }}
             >
                 <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.record.id}
-                    form={form}
+                    id={formId}
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(withClearedSelects(values, fields) as P)}

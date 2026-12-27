@@ -40,7 +40,6 @@ export default function Menus() {
     const queryClient = useQueryClient();
     const [editing, setEditing] = useState<Editing>(null);
     const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
-    const [form] = Form.useForm<MenuPayload>();
 
     const menus = useQuery({
         queryKey: ['system', 'menus'],
@@ -185,15 +184,15 @@ export default function Menus() {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.menu.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增菜单' : '编辑菜单'}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'menu-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.menu.id}
-                    form={form}
+                <Form<MenuPayload>
+                    id="menu-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}

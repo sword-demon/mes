@@ -12,6 +12,12 @@ import { currentUserFixture } from '@/test/fixtures';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
 let root: Root;
 const originalAdapter = http.defaults.adapter;
 const requested: string[] = [];
@@ -36,8 +42,8 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-it('lists BOMs and disables one using a status-only update', async () => {
-    useAuthStore.setState({ token: 'token', user: currentUserFixture({ permissions: ['basic.boms.index', 'button.basic.boms.update'] }) });
+async function renderBoms(permissions: string[]) {
+    useAuthStore.setState({ token: 'token', user: currentUserFixture({ permissions }) });
     const container = document.createElement('div');
     document.body.append(container);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,7 +53,21 @@ it('lists BOMs and disables one using a status-only update', async () => {
         root.render(<QueryClientProvider client={client}><AntdApp><Boms /></AntdApp></QueryClientProvider>);
     });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+}
 
+it('关闭编辑后新增 BOM 时清空原编码和版本', async () => {
+    await renderBoms(['basic.boms.index', 'button.basic.boms.update', 'button.basic.boms.create']);
+    const button = (text: string) => [...document.querySelectorAll('button')].find((node) => node.textContent === text)!;
+    await act(async () => button('编辑').click());
+    expect(document.querySelector<HTMLInputElement>('#code')?.value).toBe('BOM-P001-01');
+    await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal-close')!.click());
+    await act(async () => button('新增 BOM').click());
+    expect(document.querySelector<HTMLInputElement>('#code')?.value).toBe('');
+    expect(document.querySelector<HTMLInputElement>('#version')?.value).toBe('');
+});
+
+it('lists BOMs and disables one using a status-only update', async () => {
+    await renderBoms(['basic.boms.index', 'button.basic.boms.update']);
     expect(requested).toContain('/basic-data/boms');
     expect(document.body.textContent).toContain('BOM-P001-01');
     expect(document.body.textContent).toContain('V1.0');

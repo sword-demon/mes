@@ -41,7 +41,6 @@ export default function ProcessFlows() {
     const [starting, setStarting] = useState<ProcessRecord | null>(null);
     const [reasoning, setReasoning] = useState<{ action: ReasonAction; record: ProcessRecord } | null>(null);
     const [startForm] = Form.useForm<ProcessRecordStartPayload>();
-    const [reasonForm] = Form.useForm<{ reason: string }>();
 
     const records = useQuery({
         queryKey: ['production', 'process-records', page, status, sn],
@@ -343,15 +342,15 @@ export default function ProcessFlows() {
                 </Form>
             </Modal>
             <Modal
+                key={reasoning?.record.id}
                 open={reasoning !== null}
                 title={reasoning?.action === 'rework' ? '工序返工' : '上报工序异常'}
                 confirmLoading={reason.isPending}
                 onCancel={() => setReasoning(null)}
-                onOk={() => reasonForm.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'flow-reason' }}
             >
-                <Form
-                    key={reasoning?.record.id}
-                    form={reasonForm}
+                <Form<{ reason: string }>
+                    id="flow-reason"
                     layout="vertical"
                     onFinish={({ reason: text }) => {
                         if (reasoning) {

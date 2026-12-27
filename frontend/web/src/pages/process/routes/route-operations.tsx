@@ -19,7 +19,6 @@ export default function RouteOperations({ route }: { route: ProcessRoute }) {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
     const [editing, setEditing] = useState<Editing>(null);
-    const [form] = Form.useForm<RouteOperationPayload>();
     const editable = route.audit_status === 'draft';
 
     const operations = useQuery({
@@ -114,15 +113,15 @@ export default function RouteOperations({ route }: { route: ProcessRoute }) {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.operation.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增工序' : '编辑工序'}
                 confirmLoading={save.isPending}
                 onCancel={close}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'route-operation-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.operation.id}
-                    form={form}
+                <Form<RouteOperationPayload>
+                    id="route-operation-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}

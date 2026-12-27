@@ -31,6 +31,7 @@ globalThis.ResizeObserver ??= class {
 type Call = { method: string; url: string; body?: unknown };
 
 let calls: Call[] = [];
+let root: ReturnType<typeof createRoot>;
 
 async function renderPage() {
     const container = document.createElement('div');
@@ -39,7 +40,8 @@ async function renderPage() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <AntdApp>
                     <Factories />
@@ -73,12 +75,13 @@ describe('工厂管理页', () => {
                         code: 'FAC01',
                         name: '演示工厂',
                         address: null,
-                        contact: null,
+                        contact: '张工',
                         phone: null,
                         status: true,
                     },
+                    { id: 8, code: 'FAC02', name: '二号工厂', contact: null, status: false },
                 ],
-                meta: { current_page: 1, per_page: 15, total: 1, last_page: 1 },
+                meta: { current_page: 1, per_page: 15, total: 2, last_page: 1 },
             };
 
             return {
@@ -92,7 +95,32 @@ describe('工厂管理页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
+    });
+
+    it('切换工厂后只显示并提交当前记录的字段', async () => {
+        useAuthStore.setState({
+            token: 'token',
+            user: currentUserFixture({ permissions: ['basic.factories.index', 'button.basic.factories.update'] }),
+        });
+        const container = await renderPage();
+        const edit = container.querySelectorAll<HTMLButtonElement>('button.ant-btn-link:not(.ant-btn-dangerous)');
+        const field = (name: string) => document.querySelector<HTMLInputElement>(`#${name}`)!;
+
+        await act(async () => edit[0].click());
+        expect(field('contact').value).toBe('张工');
+        await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal-close')!.click());
+        await act(async () => edit[1].click());
+        expect(field('code').value).toBe('FAC02');
+        expect(field('contact').value).toBe('');
+        expect(field('status').getAttribute('aria-checked')).toBe('false');
+
+        await act(async () => document.querySelector<HTMLButtonElement>('.ant-modal-footer .ant-btn-primary')!.click());
+        expect(calls.find((call) => call.method === 'put')).toMatchObject({
+            url: '/basic-data/factories/8',
+            body: { code: 'FAC02', name: '二号工厂', status: false },
+        });
     });
 
     it('hides the create button and row actions without permissions', async () => {
@@ -105,7 +133,7 @@ describe('工厂管理页', () => {
 
         expect(document.body.textContent).toContain('FAC01');
         expect(document.body.textContent).not.toContain('新增');
-        expect(document.body.textContent).not.toContain('停用');
+        expect([...document.querySelectorAll('button')].some((button) => button.textContent === '停用')).toBe(false);
         expect(document.body.textContent).not.toContain('删除');
     });
 
@@ -120,7 +148,7 @@ describe('工厂管理页', () => {
         await renderPage();
 
         expect(document.body.textContent).toContain('删除');
-        expect(document.body.textContent).not.toContain('停用');
+        expect([...document.querySelectorAll('button')].some((button) => button.textContent === '停用')).toBe(false);
 
         await act(async () => {
             document.body.querySelector<HTMLButtonElement>('button.ant-btn-dangerous')?.click();

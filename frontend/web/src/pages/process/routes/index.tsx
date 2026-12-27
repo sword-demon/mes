@@ -46,7 +46,6 @@ export default function ProcessRoutes() {
     const [auditStatus, setAuditStatus] = useState<ProcessRoute['audit_status']>();
     const [editing, setEditing] = useState<Editing>(null);
     const [operationsRoute, setOperationsRoute] = useState<ProcessRoute | null>(null);
-    const [form] = Form.useForm<ProcessRoutePayload>();
 
     const routes = useQuery({
         queryKey: ['process', 'routes', page, keyword, auditStatus],
@@ -192,15 +191,15 @@ export default function ProcessRoutes() {
                 ]}
             />
             <Modal
+                key={editing?.mode === 'edit' ? editing.route.id : editing?.mode}
                 open={editing !== null}
                 title={editing?.mode === 'create' ? '新增工艺路线' : '编辑工艺路线'}
                 confirmLoading={save.isPending}
                 onCancel={closeEditor}
-                onOk={() => form.submit()}
+                okButtonProps={{ htmlType: 'submit', form: 'process-route-editor' }}
             >
-                <Form
-                    key={editing?.mode === 'create' ? 'create' : editing?.route.id}
-                    form={form}
+                <Form<ProcessRoutePayload>
+                    id="process-route-editor"
                     layout="vertical"
                     initialValues={formValues}
                     onFinish={(values) => save.mutate(values)}
