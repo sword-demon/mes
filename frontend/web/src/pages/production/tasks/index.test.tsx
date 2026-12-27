@@ -74,13 +74,16 @@ const task = {
     owner: { id: 5, employee_no: 'EMP0001', name: '张三' },
 };
 
+let root: ReturnType<typeof createRoot>;
+
 async function renderPage() {
     const container = document.createElement('div');
     document.body.append(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <AntdApp>
                     <ProductionTasks />
@@ -118,6 +121,7 @@ describe('生产任务页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
     });
 

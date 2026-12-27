@@ -78,6 +78,8 @@ async function flush() {
     });
 }
 
+let root: ReturnType<typeof createRoot>;
+
 async function renderPage() {
     const container = document.createElement('div');
     document.body.append(container);
@@ -85,7 +87,8 @@ async function renderPage() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <ConfigProvider locale={zhCN}>
                     <AntdApp>
@@ -201,6 +204,7 @@ describe('产品管理页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
     });
 

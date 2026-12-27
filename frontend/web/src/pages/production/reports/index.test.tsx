@@ -63,13 +63,16 @@ const report = {
     team: { id: 4, code: 'TEAM01', name: 'A班' },
 };
 
+let root: ReturnType<typeof createRoot>;
+
 async function renderPage() {
     const container = document.createElement('div');
     document.body.append(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <AntdApp>
                     <ProductionReports />
@@ -107,6 +110,7 @@ describe('生产报工页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
     });
 

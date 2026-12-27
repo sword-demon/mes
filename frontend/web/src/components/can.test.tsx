@@ -11,16 +11,19 @@ const user = (permissions: string[]) => currentUserFixture({ permissions });
 
 const render = () => {
     const container = document.createElement('div');
+    const root = createRoot(container);
 
     act(() => {
-        createRoot(container).render(
+        root.render(
             <Can code="button.system.users.create">
                 <button>新增用户</button>
             </Can>,
         );
     });
 
-    return container.innerHTML;
+    const html = container.innerHTML;
+    act(() => root.unmount());
+    return html;
 };
 
 describe('Can', () => {

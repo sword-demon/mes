@@ -60,13 +60,16 @@ const baseOrder = {
 };
 let order = { ...baseOrder };
 
+let root: ReturnType<typeof createRoot>;
+
 async function renderPage() {
     const container = document.createElement('div');
     document.body.append(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <AntdApp>
                     <ProductionOrders />
@@ -104,6 +107,7 @@ describe('生产订单页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
     });
 
