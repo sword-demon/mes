@@ -106,6 +106,10 @@ it('updates and deletes a route operation', function () {
         ->assertJsonPath('data.standard_hours', 2);
 
     bearer($actor)->deleteJson("/api/v1/process/routes/{$route->id}/operations/{$operation->id}")
+        ->assertForbidden();
+
+    $deleter = userWithPermissions(['process.routes.operations.delete'], 'deleter');
+    bearer($deleter)->deleteJson("/api/v1/process/routes/{$route->id}/operations/{$operation->id}")
         ->assertOk();
 
     expect(RouteOperation::query()->whereKey($operation->id)->exists())->toBeFalse();

@@ -103,7 +103,7 @@ export default function RouteOperations({ route }: { route: ProcessRoute }) {
                                 <Can code="button.process.routes.update">
                                     <Button type="link" onClick={() => setEditing({ mode: 'edit', operation })}>编辑</Button>
                                 </Can>
-                                <Can code="button.process.routes.update">
+                                <Can code="button.process.routes.operations.delete">
                                     <Popconfirm title="删除该工序？" onConfirm={() => remove.mutate(operation.id)}>
                                         <Button type="link" danger>删除</Button>
                                     </Popconfirm>

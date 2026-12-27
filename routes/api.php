@@ -600,7 +600,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(
                         BomItemController::class,
                         'destroy',
                     ])
-                        ->middleware('permission:basic.boms.update')
+                        ->middleware('permission:basic.boms.items.delete')
                         ->name('boms.items.destroy');
                 });
             });
@@ -657,7 +657,7 @@ Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->group(
                         RouteOperationController::class,
                         'destroy',
                     ])
-                        ->middleware('permission:process.routes.update')
+                        ->middleware('permission:process.routes.operations.delete')
                         ->name('routes.operations.destroy');
                 });
             });

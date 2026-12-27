@@ -110,7 +110,7 @@ export default function Boms() {
                 { title: '用量', dataIndex: 'quantity' }, { title: '损耗率 %', dataIndex: 'loss_rate' },
                 { title: '操作', key: 'actions', render: (_, item) => selected?.audit_status === 'draft' ? <Space>
                     <Can code="button.basic.boms.update"><Button type="link" onClick={() => { itemForm.setFieldsValue({ material_id: item.material_id, quantity: Number(item.quantity), loss_rate: Number(item.loss_rate) }); setItemEditing({ mode: 'edit', item }); }}>编辑</Button></Can>
-                    <Can code="button.basic.boms.update"><Popconfirm title="删除该子项？" onConfirm={() => removeItem.mutate(item)}><Button type="link" danger>删除</Button></Popconfirm></Can>
+                    <Can code="button.basic.boms.items.delete"><Popconfirm title="删除该子项？" onConfirm={() => removeItem.mutate(item)}><Button type="link" danger>删除</Button></Popconfirm></Can>
                 </Space> : null },
             ]} />
         </Drawer>

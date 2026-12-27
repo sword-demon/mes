@@ -70,6 +70,14 @@ test('each seeded role only reaches its own menu roots', function () {
         ->json('data.permissions'))->all())->toContain('data.scope.factory');
 });
 
+test('only the seeded super administrator receives delete permissions and buttons', function () {
+    $this->seed(SystemSeeder::class);
+
+    $roles = Role::query()->whereHas('permissions', fn ($query) => $query->where('sys_permissions.code', 'like', '%.delete'));
+
+    expect($roles->pluck('code')->all())->toBe([Role::SUPER_ADMIN]);
+});
+
 test('the workshop director is scoped to its own production line', function () {
     $this->seed(SystemSeeder::class);
     $this->seed(OrganizationSeeder::class);

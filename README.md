@@ -4,6 +4,24 @@
 
 系统采用前后端分离架构：Laravel 提供 `/api/v1` RESTful API，React 管理端承载 42 个业务菜单页面，UniApp 移动端与 Web 共用同一套接口。当前移动端已完成登录接入，生产报工与 SN 扫码为 V1.1 占位页面。
 
+## 在线测试账号
+
+登录 [MES 测试站](https://mes.wjstar.top/) 时，请使用下表中的邮箱和密码。账号由多人共用，请仅填写测试数据。
+
+| 角色 | 登录邮箱 | 密码 | 数据范围 |
+| --- | --- | --- | --- |
+| 工厂管理员 | `factory@mes.test` | `T9!931f41556922456c58b3bf81a` | 本工厂 |
+| 生产经理 | `production@mes.test` | `T9!09126f68c17db9597527a3daa` | 本工厂 |
+| 工艺工程师 | `process@mes.test` | `T9!0b7a66a54eeda20e9d4378dea` | 本工厂 |
+| 车间主任 | `workshop@mes.test` | `T9!f6c512f57e8dcd16f9837ac9a` | 已分配产线 |
+| 生产操作员 | `operator1@mes.test` | `T9!1425d7c4d9102e9f206844eea` | 已分配产线 |
+| 质检员 | `quality1@mes.test` | `T9!03ca0c027ae0dfdcdd3fb2b1a` | 已分配产线 |
+| 质检主管 | `quality.manager@mes.test` | `T9!9713a75d37248d697b5ded96a` | 本工厂 |
+| 仓库管理员 | `warehouse1@mes.test` | `T9!c15c7186bb27b62df8eb910da` | 本工厂 |
+| 设备管理员 | `equipment1@mes.test` | `T9!ff0685f800792bd0c44ba8c3a` | 本工厂 |
+
+以上账号均无业务数据删除权限。测试 MQTT 采集时，可使用设备管理员账号进入设备监控，查看 5 台模拟设备每 30 秒上报的数据。
+
 ## 技术栈
 
 | 层级 | 技术 |

@@ -136,6 +136,7 @@ class SystemSeeder extends Seeder
         'basic.boms.index' => 'BOM列表',
         'basic.boms.create' => '新增BOM',
         'basic.boms.update' => '编辑BOM',
+        'basic.boms.items.delete' => '删除BOM子项',
         'basic.boms.submit' => '提交BOM审核',
         'basic.boms.audit' => '审核BOM',
         'basic.processes.index' => '工序列表',
@@ -144,6 +145,7 @@ class SystemSeeder extends Seeder
         'process.routes.index' => '工艺路线列表',
         'process.routes.create' => '新增工艺路线',
         'process.routes.update' => '编辑工艺路线',
+        'process.routes.operations.delete' => '删除工艺路线工序',
         'process.routes.submit' => '提交工艺路线审核',
         'process.routes.audit' => '审核工艺路线',
         'inventory.index' => '库存与流水查询',
@@ -437,6 +439,10 @@ class SystemSeeder extends Seeder
             }
 
             $codes[] = "data.scope.{$definition['scope']}";
+
+            if ($code !== Role::SUPER_ADMIN) {
+                $codes = array_filter($codes, fn (string $permission): bool => ! str_ends_with($permission, '.delete'));
+            }
 
             $role->permissions()->sync(
                 array_values(array_filter(array_map(fn (string $code) => $permissions[$code] ?? null, $codes))),

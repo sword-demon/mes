@@ -219,6 +219,10 @@ it('updates and deletes a bom item', function () {
         ->assertJsonPath('data.loss_rate', 2);
 
     bearer($actor)->deleteJson("/api/v1/basic-data/boms/{$bom->id}/items/{$item->id}")
+        ->assertForbidden();
+
+    $deleter = userWithPermissions(['basic.boms.items.delete'], 'deleter');
+    bearer($deleter)->deleteJson("/api/v1/basic-data/boms/{$bom->id}/items/{$item->id}")
         ->assertOk();
 
     expect(BomItem::query()->whereKey($item->id)->exists())->toBeFalse();
@@ -301,7 +305,7 @@ it('only approves a pending bom and records the audit time', function () {
 });
 
 it('locks an approved bom but still allows disabling it', function () {
-    $actor = userWithPermissions(['basic.boms.update', 'basic.boms.create']);
+    $actor = userWithPermissions(['basic.boms.update', 'basic.boms.create', 'basic.boms.items.delete']);
     $bom = Bom::factory()->create(['audit_status' => Bom::APPROVED, 'audited_at' => now()]);
     $item = BomItem::factory()->create(['bom_id' => $bom->id]);
     $material = Material::factory()->create();
