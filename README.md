@@ -437,6 +437,9 @@ npm run dev:h5    # H5 开发，端口 15174
 ## 测试与质量
 
 ```bash
+# 与 GitHub Actions 一致的 Web 和后端检查
+composer ci:check
+
 # 后端：Pint + PHPStan + Pest
 composer test
 
@@ -464,6 +467,7 @@ npm test
 - [MES MVP 分篇教程索引（05–37）](docs/tutorials/README.md)
 - [Docker 中间件编排](docs/docker-compose.md)
 - [生产部署说明](docs/production-deployment.md)
+- [问题复盘与回归验证](postmortem/README.md)
 - [已沉淀解决方案](docs/solutions)
 - [架构决策记录（ADR）](docs/adr)
 - 本地 OpenAPI 文档：`http://mes.test/api-docs`

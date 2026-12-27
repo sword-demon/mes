@@ -61,6 +61,7 @@
         "ci:check": [
             "Composer\\Config::disableProcessTimeout",
             "cd frontend/web && npm run types:check",
+            "cd frontend/web && npm test",
             "@test"
         ],
         "types:check": [

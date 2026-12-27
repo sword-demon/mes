@@ -61,13 +61,16 @@ const label = {
     generated_at: '2026-11-15T08:00:00Z',
 };
 
+let root: ReturnType<typeof createRoot>;
+
 async function renderPage() {
     const container = document.createElement('div');
     document.body.append(container);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
     await act(async () => {
-        createRoot(container).render(
+        root = createRoot(container);
+        root.render(
             <QueryClientProvider client={queryClient}>
                 <AntdApp>
                     <ProductSnPage />
@@ -113,6 +116,7 @@ describe('SN 管理页', () => {
     });
 
     afterEach(() => {
+        act(() => root?.unmount());
         document.body.innerHTML = '';
     });
 
